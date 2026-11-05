@@ -58,5 +58,10 @@ cd backend && uv sync --extra ml --extra vision-mac
 uv run studio run ../samples/ep01 --job ep01
 ```
 
+## CI
+GitHub Actions (`.github/workflows/ci.yml`) runs on Ubuntu with `uv` and Python 3.11, without the `ml` and `vision` extras:
+- `fast`, on every branch: `ruff check` and `pytest -m "not slow and not media"`, without FFmpeg.
+- `media`, only on a push to `main` or when started by hand (`workflow_dispatch`): `pytest -m media`, with FFmpeg from apt.
+
 ## Docs
 [SPEC](docs/SPEC.md) · [SETUP_DETECTION](docs/SETUP_DETECTION.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [EVENTS](docs/EVENTS.md) · [EDIT_RULES](docs/EDIT_RULES.md) · [FCPXML](docs/FCPXML.md) · [VISION](docs/VISION.md) · [SUBTITLES](docs/SUBTITLES.md) · [OFFICE_3D](docs/OFFICE_3D.md) · [EVALUATION](docs/EVALUATION.md)
