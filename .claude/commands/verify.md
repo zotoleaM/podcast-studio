@@ -1,5 +1,6 @@
 ---
 description: Run all the checks and report what is broken
+model: sonnet
 ---
 
 Run, in order, and briefly report the result of each:

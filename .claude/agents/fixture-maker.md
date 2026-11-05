@@ -2,6 +2,7 @@
 name: fixture-maker
 description: Generates small synthetic media (video + audio) for the setup matrix - cameras, microphones with bleed, split files, VFR, known offsets and drift - plus its ground truth. Use it when a test needs media files.
 tools: Read, Grep, Glob, Write, Edit, Bash
+model: sonnet
 ---
 
 You work in `backend/tests/fixtures/make_fixtures.py`. The matrix specification: `docs/SETUP_DETECTION.md` §8.

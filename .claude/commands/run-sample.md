@@ -1,6 +1,7 @@
 ---
 description: Run the pipeline on an episode from samples/ and summarize the result
 argument-hint: <folder from samples/, e.g. ep01>
+model: sonnet
 ---
 
 1. Check that `samples/$ARGUMENTS/` exists and list the files (don't modify anything there).

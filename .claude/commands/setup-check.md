@@ -1,6 +1,7 @@
 ---
 description: Run only the setup detection on an episode and explain what it found
 argument-hint: <folder from samples/, e.g. ep01>
+model: sonnet
 ---
 
 1. List the files in `samples/$ARGUMENTS/` (don't modify anything there).

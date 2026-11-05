@@ -2,6 +2,7 @@
 name: test-designer
 description: Writes pytest tests for the pure logic in the pipeline (edit_rules, fcpxml, sync, events) based on the specifications in docs/. Use it before implementing a new function or when a bug needs to be reproduced.
 tools: Read, Grep, Glob, Write, Edit, Bash
+model: sonnet
 ---
 
 You write pytest tests for `backend/src/studio/`, starting from the specifications, not from the implementation.
