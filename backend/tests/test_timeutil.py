@@ -2,7 +2,14 @@ from fractions import Fraction
 
 import pytest
 
-from studio.timeutil import format_time, is_frame_aligned, parse_time, snap_to_frame
+from studio.timeutil import (
+    format_clock,
+    format_span,
+    format_time,
+    is_frame_aligned,
+    parse_time,
+    snap_to_frame,
+)
 
 NTSC_30 = Fraction(1001, 30000)
 PAL_25 = Fraction(1, 25)
@@ -91,3 +98,13 @@ def test_non_positive_frame_duration_is_rejected(frame: Fraction) -> None:
         snap_to_frame(1, frame)
     with pytest.raises(ValueError):
         is_frame_aligned(1, frame)
+
+
+def test_format_clock_is_for_reading() -> None:
+    assert format_clock(Fraction(125, 2)) == "01:02"
+    assert format_clock(Fraction(0)) == "00:00"
+
+
+def test_format_span_says_how_long_when_the_clock_cannot() -> None:
+    assert format_span(Fraction(30), Fraction(90)) == "00:30–01:30"
+    assert format_span(Fraction(0), Fraction(4, 5)) == "00:00 (0.8 s)"

@@ -11,6 +11,8 @@ from studio.models import (
     ApprovalsFile,
     ConfidenceFile,
     ConfidenceInterval,
+    CutEntry,
+    CutsFile,
     Event,
     Setup,
     Source,
@@ -56,6 +58,33 @@ def test_without_turns_the_report_does_not_claim_any_confidence(tmp_path: Path) 
     )
     assert "necunoscut" in report
     assert "Confidență" not in report
+
+
+def test_the_report_describes_the_cuts_and_the_time_without_image(tmp_path: Path) -> None:
+    cuts = CutsFile(
+        frame_duration=Fraction(1, 30),
+        duration=Fraction(120),
+        cuts=[
+            CutEntry(angle=None, start=Fraction(0), end=Fraction(4, 5), reason="no_coverage"),
+            CutEntry(angle="wide", start=Fraction(4, 5), end=Fraction(60), reason="silence"),
+            CutEntry(
+                angle="cam",
+                start=Fraction(60),
+                end=Fraction(120),
+                reason="low_confidence",
+                review=True,
+            ),
+        ],
+    )
+    report = build_report("ep", tmp_path, None, [], ApprovalsFile(), cuts=cuts)
+    assert "- Cadre: 3" in report
+    assert "- De verificat: 1" in report
+    assert "- cam: 1.0 min" in report
+    assert "- Fără imagine: 00:00 (0.8 s)" in report
+
+
+def test_the_report_has_no_cut_section_before_the_editor(tmp_path: Path) -> None:
+    assert "Montaj" not in build_report("ep", tmp_path, None, [], ApprovalsFile())
 
 
 def test_the_report_has_no_speaker_section_before_diarize(tmp_path: Path) -> None:

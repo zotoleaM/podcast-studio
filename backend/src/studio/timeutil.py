@@ -24,6 +24,18 @@ def format_time(value: Fraction | int) -> str:
     return f"{value.numerator}/{value.denominator}s"
 
 
+def format_clock(seconds: Fraction) -> str:
+    """A time for people to read, "MM:SS": for messages only, never for a result."""
+    whole = int(seconds)
+    return f"{whole // 60:02d}:{whole % 60:02d}"
+
+
+def format_span(start: Fraction, end: Fraction) -> str:
+    """An interval for people to read. Under a clock's resolution, it says how long it is."""
+    first, last = format_clock(start), format_clock(end)
+    return f"{first} ({float(end - start):.1f} s)" if first == last else f"{first}–{last}"
+
+
 def snap_to_frame(value: Fraction | float, frame_duration: Fraction) -> Fraction:
     """Return the frame boundary nearest to `value`; a time exactly between two goes up."""
     _check_frame_duration(frame_duration)

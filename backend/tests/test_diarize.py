@@ -9,7 +9,8 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
-from conftest import FIXTURES_DIR, Scenario
+from conftest import FIXTURES_DIR, FakeWhisperX, Scenario
+from conftest import timeline_zero as reference_zero
 
 from studio.approvals import Approvals
 from studio.config import StudioConfig, load_episode
@@ -223,30 +224,6 @@ def test_without_turns_the_speakers_are_not_refined() -> None:
 # --- the step, on real files ---
 
 
-class FakeWhisperX:
-    """Stands in for WhisperX: the schedule of the episode under anonymous labels."""
-
-    def __init__(self, scenario: Scenario, zero: Fraction = Fraction(0)) -> None:
-        self.labels = {
-            name: f"SPEAKER_{i:02d}" for i, name in enumerate(scenario.truth["speakers"])
-        }
-        self.scenario = scenario
-        self.zero = zero
-        self.calls: list[tuple[Path, int, int]] = []
-
-    def __call__(self, audio: Path, *, min_speakers: int, max_speakers: int) -> list[DiarizedTurn]:
-        self.calls.append((audio, min_speakers, max_speakers))
-        turns = []
-        for item in self.scenario.truth["schedule"]:
-            start = parse_time(item["start"]) - self.zero
-            end = parse_time(item["end"]) - self.zero
-            if end > 0:
-                turns.append(
-                    DiarizedTurn(self.labels[item["speaker"]], max(start, Fraction(0)), end)
-                )
-        return turns
-
-
 class Job:
     def __init__(self, ctx: JobContext) -> None:
         self.ctx = ctx
@@ -310,10 +287,7 @@ def job(
 
 
 def timeline_zero(job: Job, scenario: Scenario) -> Fraction:
-    """Master time of the reference timeline's zero, from a clip of known position."""
-    key, offset = next(iter(job.sync.offsets.items()))
-    clip = key.partition("/")[2]
-    return parse_time(scenario.truth["clips"][clip]["offset"]) - parse_time(offset)
+    return reference_zero(job.sync, scenario)
 
 
 def agreement(

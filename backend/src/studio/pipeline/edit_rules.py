@@ -20,12 +20,11 @@ from math import floor
 from typing import Literal
 
 from studio.config import EditConfig
-from studio.models import ConfidenceInterval, SpeakerTurn
+from studio.models import ConfidenceInterval, CutReason, SpeakerTurn
 from studio.timeutil import snap_to_frame
 
 EditRules = EditConfig
 AngleRole = Literal["wide", "single", "two-shot"]
-CutReason = Literal["speaker", "silence", "overlap", "low_confidence", "variation", "no_coverage"]
 Interval = tuple[Fraction, Fraction]
 
 

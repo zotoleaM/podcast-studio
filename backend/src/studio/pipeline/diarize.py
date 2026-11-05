@@ -46,7 +46,7 @@ from studio.pipeline.mics import (
 )
 from studio.pipeline.setup import classify_audio, mode_label
 from studio.pipeline.sync import coverage_gaps
-from studio.timeutil import parse_time
+from studio.timeutil import format_clock, parse_time
 
 Interval = tuple[Fraction, Fraction]
 
@@ -353,7 +353,7 @@ class _Diarize:
             gaps = coverage_gaps(recording, duration, min_gap=MIC_GAP_WARNING)
             if gaps:
                 shown = ", ".join(
-                    f"{_clock(start)}–{_clock(end)}" for start, end in gaps[:MIC_GAPS_IN_A_MESSAGE]
+                    f"{format_clock(start)}–{format_clock(end)}" for start, end in gaps[:MIC_GAPS_IN_A_MESSAGE]
                 )
                 more = "…" if len(gaps) > MIC_GAPS_IN_A_MESSAGE else ""
                 self._warn(f"Microfonul lui {names[speaker]} n-a înregistrat în: {shown}{more}.")
@@ -412,7 +412,7 @@ class _Diarize:
             ApprovalRequest(
                 id=f"mapping.diarize.{label}",
                 kind="mapping",
-                question=f"Cine vorbește la {_clock(sample.start)}–{_clock(sample.end)}?",
+                question=f"Cine vorbește la {format_clock(sample.start)}–{format_clock(sample.end)}?",
                 options=options,
             ),
         )
@@ -451,8 +451,3 @@ class _Diarize:
 
     def _log(self, message: str) -> None:
         self.ctx.emit(self.agent, "log", message)
-
-
-def _clock(seconds: Fraction) -> str:
-    whole = int(seconds)
-    return f"{whole // 60:02d}:{whole % 60:02d}"

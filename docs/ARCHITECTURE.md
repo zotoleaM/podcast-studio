@@ -102,7 +102,7 @@ class Step(Protocol):
 | `mapping.json` | vision | speaker → dedicated camera / track in the wide |
 | `confidence.json` | vision / diarize | confidence per interval |
 | `captions.json` | captioner | subtitle cards |
-| `cuts.json` | editor (main) | cuts `{angle, start, end, transform?}` in rational times — the result of `plan_cuts`, without punch-ins |
+| `cuts.json` | editor (main) | `frame_duration`, `duration` and the cuts `{angle, start, end, reason, review, transform?}` in rational times — the result of `plan_cuts`, without punch-ins; `angle` is null where no camera has image, `transform` comes with the virtual angles |
 | `punchins.json` | editor (shorts) | punch-in segments, applied over the cuts; not on the tight project |
 | `markers.json` | editor (main) | markers |
 | `chapters.json` | copywriter | chapters aligned in code |

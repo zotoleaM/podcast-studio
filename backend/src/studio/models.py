@@ -54,6 +54,7 @@ SyncMethod = Literal["timecode", "audio", "manual"]
 ClipSyncMethod = Literal["timecode", "audio", "manual", "reference"]
 TurnSource = Literal["mic", "diarization"]
 SpeakerStrategy = Literal["mics", "diarization", "hybrid", "none"]
+CutReason = Literal["speaker", "silence", "overlap", "low_confidence", "variation", "no_coverage"]
 ApprovalKind = Literal["setup", "mapping", "shorts"]
 # Who picked the answer: me in the terminal, --yes, or a setting in studio.toml.
 AnsweredBy = Literal["terminal", "yes", "config"]
@@ -258,6 +259,24 @@ class ConfidenceFile(StrictModel):
     """confidence.json: only the intervals known to be below full confidence."""
 
     intervals: list[ConfidenceInterval] = Field(default_factory=list)
+
+
+class CutEntry(StrictModel):
+    """One shot. `angle` is None only where no camera has image at all."""
+
+    angle: str | None
+    start: RationalTime
+    end: RationalTime
+    reason: CutReason
+    review: bool = False
+
+
+class CutsFile(StrictModel):
+    """cuts.json: the result of plan_cuts, covering [0, duration) on frame boundaries."""
+
+    frame_duration: RationalTime
+    duration: RationalTime
+    cuts: list[CutEntry] = Field(default_factory=list)
 
 
 class JobInfo(StrictModel):

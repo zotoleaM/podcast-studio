@@ -10,6 +10,7 @@ from studio.fsutil import atomic_write_text
 from studio.models import AgentId, ApprovalOption, ApprovalRequest, Setup
 from studio.pipeline.base import JobContext, Step
 from studio.pipeline.diarize import DiarizeStep
+from studio.pipeline.editor import EditorMainStep
 from studio.pipeline.ingest import IngestStep
 from studio.pipeline.report import ReportStep
 from studio.pipeline.setup import SetupStep
@@ -77,8 +78,17 @@ def pipeline_steps() -> list[Step]:
         DiarizeStep(requires=["sync.json", _marker("transcribe")]),
         DummyVisionStep(["speakers.json"]),
         DummyStep("captions", "captioner", ["speakers.json"]),
-        DummyStep("editor_main", "editor", [_marker("captions")]),
-        DummyStep("clipper", "clipper", [_marker("editor_main")]),
+        EditorMainStep(
+            [
+                "setup.json",
+                "inventory.json",
+                "sync.json",
+                "speakers.json",
+                "confidence.json",
+                _marker("captions"),
+            ]
+        ),
+        DummyStep("clipper", "clipper", ["cuts.json"]),
         DummyStep("producer_preview", "producer", [_marker("clipper")]),
         DummyShortsApprovalStep([_marker("producer_preview")]),
         DummyStep("producer", "producer", [_marker("shorts_approval")]),

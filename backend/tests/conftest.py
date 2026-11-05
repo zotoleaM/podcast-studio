@@ -4,10 +4,15 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from fractions import Fraction
 from pathlib import Path
 
 import jsonschema
 import pytest
+
+from studio.models import Sync
+from studio.pipeline.diarize import DiarizedTurn
+from studio.timeutil import parse_time
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVENT_SCHEMA = json.loads((REPO_ROOT / "docs" / "event.schema.json").read_text(encoding="utf-8"))
@@ -86,3 +91,34 @@ def make_scenario() -> Callable[[str], Scenario]:
         return cache[name]
 
     return make
+
+
+def timeline_zero(sync: Sync, scenario: Scenario) -> Fraction:
+    """The master time of the reference timeline's zero, from a clip the reference is built from."""
+    keys = [key for key, method in sync.clip_methods.items() if method == "reference"]
+    key = keys[0] if keys else next(iter(sync.offsets))
+    clip = key.partition("/")[2]
+    return parse_time(scenario.truth["clips"][clip]["offset"]) - parse_time(sync.offsets[key])
+
+
+class FakeWhisperX:
+    """Stands in for WhisperX: the schedule of the episode under anonymous labels."""
+
+    def __init__(self, scenario: Scenario, zero: Fraction = Fraction(0)) -> None:
+        self.labels = {
+            name: f"SPEAKER_{index:02d}" for index, name in enumerate(scenario.truth["speakers"])
+        }
+        self.scenario = scenario
+        self.zero = zero
+        self.calls: list[tuple[Path, int, int]] = []
+
+    def __call__(self, audio: Path, *, min_speakers: int, max_speakers: int) -> list[DiarizedTurn]:
+        self.calls.append((audio, min_speakers, max_speakers))
+        turns = []
+        for item in self.scenario.truth["schedule"]:
+            start = parse_time(item["start"]) - self.zero
+            end = parse_time(item["end"]) - self.zero
+            if end > 0:
+                label = self.labels[item["speaker"]]
+                turns.append(DiarizedTurn(label, max(start, Fraction(0)), end))
+        return turns

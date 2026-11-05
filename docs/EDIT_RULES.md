@@ -32,6 +32,8 @@ When rules collide:
 - **Rule 6** first joins pieces of one sentence across a pause up to `silence_to_wide` in which nobody else speaks, so a fragmented diarization doesn't look like a series of reactions.
 - **The end** is `duration` rounded down to a frame. Each `Cut` has a `reason` and a `review` flag; the „verifică” marker itself comes with the markers (§5). A low-confidence interval too short for its own shot keeps `review` on the shot that absorbs it.
 
+**What the `editor(main)` step feeds in (`pipeline/editor.py`):** real cameras with a clip placed on the timeline; the role from `episode.toml`, or else from `shows`. Coverage from `sync.json` offsets and clip durations, where a hole of up to a frame between a camera's files isn't a hole. The frame duration of the reference camera, or of the first usable one, kept in `cuts.json` as the only place for it. The duration of the reference audio, or without one, of the image. Virtual angles come with the faces of milestone 6; until then a warning says the cuts stay on real cameras.
+
 ## 2. Punch-in
 `plan_punchins(cuts, triggers, faces, source_res, out_res, rules) -> list[Cut]` — splits the affected cuts into before / zoom / after.
 - It runs in `editor(shorts)`, after `clipper`, so that the punchlines exist as triggers.

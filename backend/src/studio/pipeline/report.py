@@ -15,6 +15,7 @@ from studio.models import (
     ApprovalRecord,
     ApprovalsFile,
     ConfidenceFile,
+    CutsFile,
     Event,
     Inventory,
     Setup,
@@ -22,6 +23,7 @@ from studio.models import (
     Sync,
 )
 from studio.pipeline.base import STEP_STARTED_PREFIX, JobContext, Step
+from studio.timeutil import format_span
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
@@ -46,6 +48,7 @@ def build_report(
     confidence: ConfidenceFile | None = None,
     confidence_min: float = 0.5,
     inventory: Inventory | None = None,
+    cuts: CutsFile | None = None,
 ) -> str:
     """Build report.md. Only the last run of each step counts, so a fixed problem disappears."""
     runs = _last_runs(events)
@@ -68,6 +71,7 @@ def build_report(
         *_unreadable_lines(inventory),
         *_sync_lines(sync),
         *_speaker_lines(speakers, confidence, confidence_min),
+        *_cut_lines(cuts),
         "## Limite și avertismente",
         *([f"- {warning}" for warning in warnings] or ["Niciun avertisment."]),
         "",
@@ -90,6 +94,7 @@ def write_report(ctx: JobContext) -> None:
         _read_model(ctx.work_dir / "confidence.json", ConfidenceFile),
         ctx.config.edit.confidence_min,
         _read_model(ctx.work_dir / "inventory.json", Inventory),
+        _read_model(ctx.work_dir / "cuts.json", CutsFile),
     )
     atomic_write_text(ctx.work_dir / "out" / "report.md", report)
 
@@ -200,6 +205,24 @@ def _speaker_lines(
             Fraction(0),
         )
         lines.append(f"- Confidență scăzută: {float(low / speakers.duration):.0%} din episod")
+    return [*lines, ""]
+
+
+def _cut_lines(cuts: CutsFile | None) -> list[str]:
+    if cuts is None or not cuts.cuts:
+        return []
+    review = sum(1 for cut in cuts.cuts if cut.review)
+    lines = ["## Montaj", f"- Cadre: {len(cuts.cuts)}", f"- De verificat: {review}"]
+    seconds: dict[str, Fraction] = {}
+    for cut in cuts.cuts:
+        name = cut.angle or "fără imagine"
+        seconds[name] = seconds.get(name, Fraction(0)) + cut.end - cut.start
+    lines += [f"- {name}: {float(value) / 60:.1f} min" for name, value in sorted(seconds.items())]
+    lines += [
+        f"- Fără imagine: {format_span(cut.start, cut.end)}"
+        for cut in cuts.cuts
+        if cut.angle is None
+    ]
     return [*lines, ""]
 
 

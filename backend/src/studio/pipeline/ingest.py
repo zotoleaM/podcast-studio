@@ -33,7 +33,7 @@ from studio.pipeline.sync import (
     parse_timecode,
     timecode_offset,
 )
-from studio.timeutil import format_time, parse_time
+from studio.timeutil import format_clock, format_time, parse_time
 
 REFERENCE_RATE = 16000
 REFERENCE_PEAK = 0.95
@@ -405,7 +405,7 @@ class _Ingest:
                 >= (MIN_LEADING_GAP_WARNING if gap[0] == 0 else MIN_OTHER_GAP_WARNING)
             ]
             if worth_saying:
-                text = ", ".join(f"{_clock(start)}–{_clock(end)}" for start, end in worth_saying)
+                text = ", ".join(f"{format_clock(start)}–{format_clock(end)}" for start, end in worth_saying)
                 self._warn(f"{source.id} n-are imagine în: {text}.")
         return result
 
@@ -428,9 +428,6 @@ def _clip_fps(clip: ClipInfo) -> Fraction:
     return Fraction(clip.fps) if clip.fps else DEFAULT_TIMELINE_FPS
 
 
-def _clock(seconds: Fraction) -> str:
-    whole = int(seconds)
-    return f"{whole // 60:02d}:{whole % 60:02d}"
 
 
 def _overall_method(methods: dict[str, ClipSyncMethod]) -> SyncMethod | None:
