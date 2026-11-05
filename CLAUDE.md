@@ -54,14 +54,15 @@ uv python install 3.11
 - **Backend:** Python 3.11, `uv`. FFmpeg from the system, with libass (installation: see "My environment"). numpy, scipy, lxml, pydantic v2, typer, FastAPI + uvicorn, SQLite (standard sqlite3, FTS5), anthropic SDK.
   Optional extras: `ml` = whisperx (pyannote underneath); `vision` = mediapipe + opencv-python-headless; `vision-mac` = pyobjc-framework-Vision.
 - **Frontend (`office/`):** Vite + React + TypeScript, `@react-three/fiber`, `@react-three/drei`, `zustand`.
-- **Tests:** pytest (`-m slow` for tests with real models), vitest where it makes sense.
+- **Tests:** pytest (`-m slow` for tests with real models, `-m media` for tests that generate or decode media), vitest where it makes sense.
 
 ## Common commands
 ```bash
 cd backend && uv sync                          # basic install
 uv sync --extra ml --extra vision              # Ubuntu: + transcription/diarization + MediaPipe
 uv sync --extra ml --extra vision-mac          # Mac: + transcription/diarization + Apple Vision
-uv run pytest -q                               # fast tests (the setup matrix)
+uv run pytest -q                               # all tests without real models (the setup matrix); needs ffmpeg-full
+uv run pytest -q -m "not slow and not media"   # the fast ones, a few seconds: what the hook runs after edits
 uv run pytest -q -m slow                       # tests with models, on samples/
 uv run studio run ../samples/ep01 --job ep01   # the whole pipeline
 uv run studio step setup --job ep01 --source ../samples/ep01   # a single step

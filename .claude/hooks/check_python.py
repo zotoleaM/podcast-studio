@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """PostToolUse hook for Edit/Write: after a .py file in backend/ changes, runs ruff and fast tests.
 
+Fast means without the `slow` and `media` markers, about 15 s; the full suite stays in /verify.
+
 A failure exits with 2, which sends stderr to Claude so it can fix the problem. Nothing runs for
 other files, or while backend/ isn't initialized or uv and its tools aren't available.
 """
@@ -69,7 +71,7 @@ def main() -> int:
     elif code != 0 and not not_ready(code, output):
         problems.append(f"ruff check failed for {path.name}:\n{trimmed(output)}")
 
-    code, output = run(["uv", "run", "pytest", "-q", "-x", "-m", "not slow"], backend,
+    code, output = run(["uv", "run", "pytest", "-q", "-x", "-m", "not slow and not media"], backend,
                        PYTEST_TIMEOUT)
     if code is None:
         problems.append(f"pytest did not finish in {PYTEST_TIMEOUT} s, so the result is unknown."

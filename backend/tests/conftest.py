@@ -56,6 +56,13 @@ class Scenario:
     root: Path  # generated/<name>/ (ground_truth.json lives here, outside `episode`)
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Whatever uses the synthetic matrix, directly or through another fixture, needs media."""
+    for item in items:
+        if "make_scenario" in getattr(item, "fixturenames", ()):
+            item.add_marker("media")
+
+
 @pytest.fixture(scope="session")
 def make_scenario() -> Callable[[str], Scenario]:
     """`make_scenario(name) -> Scenario`; generated once into tests/fixtures/generated/ (cached)."""

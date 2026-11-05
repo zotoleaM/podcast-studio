@@ -17,6 +17,7 @@ def ffmpeg(*arguments: str) -> None:
     subprocess.run(["ffmpeg", "-v", "error", "-y", *arguments], check=True)
 
 
+@pytest.mark.media
 def test_decode_channel_picks_one_channel(tmp_path: Path) -> None:
     path = tmp_path / "two.wav"
     rate = 8000
@@ -49,6 +50,7 @@ def camera(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.mark.media
 def test_probe_reads_a_camera_file(camera: Path) -> None:
     info = media.probe(camera, camera.parent)
     assert info is not None
@@ -64,6 +66,7 @@ def test_probe_reads_a_camera_file(camera: Path) -> None:
     assert abs(parse_time(info.duration) - 2) < Fraction(1, 10)
 
 
+@pytest.mark.media
 def test_probe_reads_a_wav(tmp_path: Path) -> None:
     path = tmp_path / "sub" / "mic.wav"
     path.parent.mkdir()
@@ -77,6 +80,7 @@ def test_probe_reads_a_wav(tmp_path: Path) -> None:
     assert parse_time(info.duration) == 1
 
 
+@pytest.mark.media
 def test_probe_swaps_width_and_height_on_a_rotated_clip(tmp_path: Path) -> None:
     source = tmp_path / "flat.mp4"
     ffmpeg(
@@ -91,6 +95,7 @@ def test_probe_swaps_width_and_height_on_a_rotated_clip(tmp_path: Path) -> None:
     assert (info.width, info.height) == (180, 320)
 
 
+@pytest.mark.media
 def test_probe_fails_clearly_on_a_broken_file(tmp_path: Path) -> None:
     path = tmp_path / "broken.mp4"
     path.write_bytes(b"this is not a video")
@@ -98,6 +103,7 @@ def test_probe_fails_clearly_on_a_broken_file(tmp_path: Path) -> None:
         media.probe(path, tmp_path)
 
 
+@pytest.mark.media
 def test_decode_audio_returns_mono_at_the_requested_rate(camera: Path) -> None:
     samples = media.decode_audio(camera, 8000)
     assert samples.dtype == np.float32
@@ -106,6 +112,7 @@ def test_decode_audio_returns_mono_at_the_requested_rate(camera: Path) -> None:
     assert float(np.abs(samples).max()) > 0.01
 
 
+@pytest.mark.media
 def test_decode_audio_of_a_file_without_audio_is_empty(tmp_path: Path) -> None:
     path = tmp_path / "mute.mp4"
     ffmpeg(
@@ -115,6 +122,7 @@ def test_decode_audio_of_a_file_without_audio_is_empty(tmp_path: Path) -> None:
     assert len(media.decode_audio(path, 8000)) == 0
 
 
+@pytest.mark.media
 def test_write_wav_round_trips(tmp_path: Path) -> None:
     samples = np.sin(np.linspace(0, 100, 16000, dtype=np.float32)) * 0.5
     path = tmp_path / "audio.wav"
@@ -191,6 +199,7 @@ def test_channels_with_different_speakers_are_independent() -> None:
     assert media.channels_are_independent(host + 0.1 * guest, guest + 0.1 * host)
 
 
+@pytest.mark.media
 def test_make_cfr_copy_gives_regular_frames(tmp_path: Path) -> None:
     source = tmp_path / "phone.mp4"
     ffmpeg(

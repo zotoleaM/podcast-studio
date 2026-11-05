@@ -39,7 +39,10 @@ packages = ["src/studio"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["slow: runs real models on samples/ (excluded by default)"]
+markers = [
+  "slow: runs real models on samples/ (excluded by default)",
+  "media: generates or decodes media with FFmpeg (excluded only from the hook after edits)",
+]
 addopts = "-m 'not slow'"
 
 [tool.ruff]
