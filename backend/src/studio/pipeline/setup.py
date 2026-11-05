@@ -135,6 +135,8 @@ def detect_setup(
     vision_available: bool,
 ) -> Setup:
     """Classify an episode. Whatever can't be done becomes a warning, not a stop."""
+    if not inventory.clips and inventory.unreadable:
+        return Setup(warnings=_unreadable_warnings(inventory))
     if not inventory.clips:
         return Setup(warnings=[_warning("NO_MEDIA", "N-am găsit niciun fișier media în folder.")])
 
@@ -157,8 +159,7 @@ class _Detection:
         self.clips = {clip.path: clip for clip in self.inventory.clips}
 
     def run(self) -> Setup:
-        for path, error in self.inventory.unreadable.items():
-            self._warn("UNREADABLE_FILE", f"Nu pot citi {path}: {error}")
+        self.warnings.extend(_unreadable_warnings(self.inventory))
         sources = self._build_sources()
         speakers = self._resolve_speakers(sources)
         self._assign_tracks(sources)
@@ -598,7 +599,11 @@ class SetupStep(Step):
 
 
 def build_inventory(source: Path, emit: Callable[..., object], agent: AgentId) -> Inventory:
-    """Probe every media file in the episode folder. A broken file is noted, not fatal."""
+    """Probe every media file in the episode folder. A broken file is noted, not fatal.
+
+    A broken ffprobe is: it would make every file look unreadable, so MediaToolError goes through
+    and stops the job with the real cause.
+    """
     paths = sorted(path for path in source.rglob("*") if _is_media_file(path, source))
     clips = []
     unreadable = {}
@@ -607,12 +612,21 @@ def build_inventory(source: Path, emit: Callable[..., object], agent: AgentId) -
         relative = path.relative_to(source).as_posix()
         try:
             clip = media.probe(path, source)
+        except media.MediaToolError:
+            raise
         except media.MediaError as exc:
             unreadable[relative] = str(exc)
             continue
         if clip is not None:
             clips.append(clip)
     return Inventory(clips=clips, unreadable=unreadable)
+
+
+def _unreadable_warnings(inventory: Inventory) -> list[SetupWarning]:
+    return [
+        _warning("UNREADABLE_FILE", f"Nu pot citi {path}: {error}")
+        for path, error in inventory.unreadable.items()
+    ]
 
 
 def gap_between(earlier: ClipInfo, later: ClipInfo) -> Fraction:

@@ -86,6 +86,8 @@ The answers are saved in `work/<job>/answers.json` and can be copied into `episo
 | > `diarize.max_reliable_speakers` (default 4) speakers on `MIX` | continues, but with reduced confidence | recommends separate microphones |
 | VFR | CFR copy | which files and how much space they take |
 | Drift over 1 frame | continues | the drift value per camera |
+| A file ffprobe can't read | continues without it | the file and the whole error |
+| ffprobe or FFmpeg missing or not starting | **stops the job**: without them every file would look unreadable | the tool's real error (partial report) |
 | A single speaker detected, but several cameras | cuts only for variation (wide ↔ close at `max_closeup`) | — |
 
 ## 7. `setup.json` and `sync.json` (summary)

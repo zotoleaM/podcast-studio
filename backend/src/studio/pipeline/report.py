@@ -16,6 +16,7 @@ from studio.models import (
     ApprovalsFile,
     ConfidenceFile,
     Event,
+    Inventory,
     Setup,
     SpeakersFile,
     Sync,
@@ -44,6 +45,7 @@ def build_report(
     speakers: SpeakersFile | None = None,
     confidence: ConfidenceFile | None = None,
     confidence_min: float = 0.5,
+    inventory: Inventory | None = None,
 ) -> str:
     """Build report.md. Only the last run of each step counts, so a fixed problem disappears."""
     runs = _last_runs(events)
@@ -63,6 +65,7 @@ def build_report(
         f"- Etichetă: {_mode(setup.label if setup else None)}",
         *_source_lines(setup),
         "",
+        *_unreadable_lines(inventory),
         *_sync_lines(sync),
         *_speaker_lines(speakers, confidence, confidence_min),
         "## Limite și avertismente",
@@ -86,6 +89,7 @@ def write_report(ctx: JobContext) -> None:
         _read_model(ctx.work_dir / "speakers.json", SpeakersFile),
         _read_model(ctx.work_dir / "confidence.json", ConfidenceFile),
         ctx.config.edit.confidence_min,
+        _read_model(ctx.work_dir / "inventory.json", Inventory),
     )
     atomic_write_text(ctx.work_dir / "out" / "report.md", report)
 
@@ -157,6 +161,14 @@ def _source_lines(setup: Setup | None) -> list[str]:
         state = f" — exclusă: {source.excluded_reason}" if source.excluded_reason else ""
         lines.append(f"  - {source.id} ({source.kind}): {', '.join(source.clips)}{state}")
     return lines
+
+
+def _unreadable_lines(inventory: Inventory | None) -> list[str]:
+    """The whole error: a warning has to fit in an event, 120 characters."""
+    if inventory is None or not inventory.unreadable:
+        return []
+    lines = [f"- `{path}`: {error}" for path, error in inventory.unreadable.items()]
+    return ["## Fișiere care n-au putut fi citite", *lines, ""]
 
 
 def _sync_lines(sync: Sync | None) -> list[str]:

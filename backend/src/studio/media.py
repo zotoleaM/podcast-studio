@@ -45,6 +45,8 @@ CFR_CRF = 18
 CFR_PRESET = "veryfast"
 CFR_AUDIO_BITRATE = "256k"
 
+ERROR_TAIL = 300  # for a file's problem, the end of stderr says the most
+
 DEVICE_TAGS = (
     "com.apple.quicktime.model",
     "com.android.model",
@@ -57,6 +59,10 @@ DEVICE_TAGS = (
 
 class MediaError(RuntimeError):
     """FFmpeg or ffprobe failed, or isn't installed."""
+
+
+class MediaToolError(MediaError):
+    """FFmpeg or ffprobe itself doesn't work, whatever the file: nothing can go on without it."""
 
 
 def probe(path: Path, root: Path) -> ClipInfo | None:
@@ -201,7 +207,7 @@ def make_cfr_copy(
             command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
         )
     except FileNotFoundError as exc:
-        raise MediaError(_MISSING_TOOL) from exc
+        raise MediaToolError(_MISSING_TOOL) from exc
     assert process.stdout is not None
     for line in process.stdout:
         key, _, value = line.strip().partition("=")
@@ -210,7 +216,8 @@ def make_cfr_copy(
     _, errors = process.communicate()
     if process.returncode != 0:
         tmp.unlink(missing_ok=True)
-        raise MediaError(f"ffmpeg a eșuat pe {source.name}: {errors.strip()[-300:]}")
+        _check_tool("ffmpeg")
+        raise MediaError(f"ffmpeg a eșuat pe {source.name}: {errors.strip()[-ERROR_TAIL:]}")
     os.replace(tmp, destination)
 
 
@@ -367,10 +374,24 @@ def _ffprobe_json(path: Path, arguments: list[str]) -> dict[str, Any]:
     try:
         result = subprocess.run(command, capture_output=True, text=True, check=False)
     except FileNotFoundError as exc:
-        raise MediaError(_MISSING_TOOL) from exc
+        raise MediaToolError(_MISSING_TOOL) from exc
     if result.returncode != 0:
-        raise MediaError(f"ffprobe a eșuat pe {path.name}: {result.stderr.strip()[-300:]}")
+        _check_tool("ffprobe")
+        errors = result.stderr.strip().replace(f"{path}: ", "")[-ERROR_TAIL:]
+        raise MediaError(f"ffprobe a eșuat pe {path.name}: {errors}")
     return json.loads(result.stdout)
+
+
+def _check_tool(tool: str) -> None:
+    """After a failure: was it the file, or does the tool fail on anything at all?"""
+    try:
+        result = subprocess.run([tool, "-version"], capture_output=True, text=True, check=False)
+    except FileNotFoundError as exc:
+        raise MediaToolError(_MISSING_TOOL) from exc
+    if result.returncode != 0:
+        # The cause comes first here, for example a shared library the loader can't find.
+        lines = result.stderr.strip().splitlines()
+        raise MediaToolError(f"{tool} nu pornește: {lines[0] if lines else result.returncode}")
 
 
 def _run_ffmpeg_bytes(arguments: list[str]) -> bytes:
@@ -378,8 +399,9 @@ def _run_ffmpeg_bytes(arguments: list[str]) -> bytes:
     try:
         result = subprocess.run(command, capture_output=True, check=False)
     except FileNotFoundError as exc:
-        raise MediaError(_MISSING_TOOL) from exc
+        raise MediaToolError(_MISSING_TOOL) from exc
     if result.returncode != 0:
-        errors = result.stderr.decode("utf-8", "replace").strip()[-300:]
+        _check_tool("ffmpeg")
+        errors = result.stderr.decode("utf-8", "replace").strip()[-ERROR_TAIL:]
         raise MediaError(f"ffmpeg a eșuat: {errors}")
     return result.stdout

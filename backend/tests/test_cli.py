@@ -118,6 +118,55 @@ def test_run_writes_the_report_with_the_yes_decision_and_the_warning(
     assert "Opțiunea A" in report
 
 
+def test_a_broken_ffprobe_stops_the_job_and_the_report_shows_the_real_error(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    ffprobe = tools / "ffprobe"
+    ffprobe.write_text(
+        "#!/bin/sh\necho 'dyld: Library not loaded: libx265.dylib' >&2\nkill -ABRT $$\n",
+        encoding="utf-8",
+    )
+    ffprobe.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tools))
+    folder = make_folder(tmp_path, {"cam.mp4": b"a video"})
+
+    result = runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
+
+    assert result.exit_code == 1
+    report = (root / "work" / "test" / "out" / "report.md").read_text(encoding="utf-8")
+    assert "ffprobe nu pornește: dyld: Library not loaded: libx265.dylib" in report
+    assert "Raport parțial" in report
+    assert "N-am găsit" not in report
+
+
+def test_a_folder_of_broken_files_continues_and_the_report_has_the_whole_error(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The warning has to fit in an event; the report keeps all of it."""
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    long_error = "Invalid data " + "x" * 200 + " the end"
+    ffprobe = tools / "ffprobe"
+    ffprobe.write_text(
+        f'#!/bin/sh\nif [ "$1" = "-version" ]; then exit 0; fi\necho "{long_error}" >&2\nexit 1\n',
+        encoding="utf-8",
+    )
+    ffprobe.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tools))
+    folder = make_folder(tmp_path, {"cam.mp4": b"a video"})
+
+    result = runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
+
+    assert result.exit_code == 0, result.output
+    report = (root / "work" / "test" / "out" / "report.md").read_text(encoding="utf-8")
+    assert "## Fișiere care n-au putut fi citite" in report
+    assert long_error in report
+    assert "Nu pot citi cam.mp4" in report
+    assert "N-am găsit" not in report
+
+
 def test_without_a_terminal_and_without_yes_it_stops_clearly(
     root: Path, tmp_path: Path, read_valid_events: ReadEvents
 ) -> None:

@@ -9,12 +9,67 @@ import numpy as np
 import pytest
 
 from studio import media
-from studio.media import MediaError
+from studio.media import MediaError, MediaToolError
 from studio.timeutil import parse_time
 
 
 def ffmpeg(*arguments: str) -> None:
     subprocess.run(["ffmpeg", "-v", "error", "-y", *arguments], check=True)
+
+
+def fake_tool(folder: Path, name: str, script: str) -> None:
+    folder.mkdir(exist_ok=True)
+    path = folder / name
+    path.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
+    path.chmod(0o755)
+
+
+def test_a_missing_tool_is_a_tool_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(MediaToolError, match="Nu găsesc"):
+        media.probe(tmp_path / "cam.mp4", tmp_path)
+
+
+def test_a_tool_that_cannot_start_shows_the_first_line_of_its_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A loader names the missing library first; the rest of its message only lists paths."""
+    fake_tool(
+        tmp_path / "bin",
+        "ffprobe",
+        "echo 'dyld: Library not loaded: libx265.215.dylib' >&2\n"
+        "echo 'tried: nowhere (no such file)' >&2\n"
+        "kill -ABRT $$",
+    )
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    with pytest.raises(MediaToolError) as error:
+        media.probe(tmp_path / "cam.mp4", tmp_path)
+    assert str(error.value) == "ffprobe nu pornește: dyld: Library not loaded: libx265.215.dylib"
+
+
+def test_a_tool_that_fails_only_on_this_file_blames_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "cam.mp4"
+    fake_tool(
+        tmp_path / "bin",
+        "ffprobe",
+        'if [ "$1" = "-version" ]; then exit 0; fi\n'
+        f"echo '{path}: Invalid data found' >&2\n"
+        "exit 1",
+    )
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    with pytest.raises(MediaError) as error:
+        media.probe(path, tmp_path)
+    assert not isinstance(error.value, MediaToolError)
+    assert str(error.value) == "ffprobe a eșuat pe cam.mp4: Invalid data found"
+
+
+def test_a_broken_ffmpeg_is_a_tool_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_tool(tmp_path / "bin", "ffmpeg", "echo 'cannot load' >&2\nexit 127")
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    with pytest.raises(MediaToolError, match="ffmpeg nu pornește: cannot load"):
+        media.decode_channel(tmp_path / "a.wav", 1, 8000)
 
 
 @pytest.mark.media

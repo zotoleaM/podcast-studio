@@ -4,12 +4,16 @@ The same step on real files is in test_ingest.py, over the generated scenarios.
 """
 
 from itertools import product
+from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
+from studio import media
 from studio.config import EpisodeConfig, EpisodeSource, EpisodeSpeaker, StudioConfig
 from studio.models import ApprovalRequest, ClipInfo, Inventory, Setup
 from studio.pipeline.setup import (
+    build_inventory,
     classify_audio,
     classify_video,
     detect_setup,
@@ -330,6 +334,32 @@ def test_no_audio_anywhere_is_reported_not_guessed() -> None:
 
 
 # --- empty and audio-only folders ---
+
+
+def test_only_unreadable_files_say_so_instead_of_no_media() -> None:
+    inventory = Inventory(unreadable={"cam.mp4": "ffprobe a eșuat pe cam.mp4: Invalid data"})
+    setup = detect_setup(
+        inventory, EpisodeConfig(), StudioConfig(), lambda _: "", vision_available=False
+    )
+    assert codes(setup) == {"UNREADABLE_FILE"}
+    assert "Invalid data" in setup.warnings[0].message
+    assert setup.audio_mode is None
+
+
+def test_an_unreadable_file_next_to_good_ones_is_only_noted(tmp_path: Path) -> None:
+    (tmp_path / "broken.mp4").write_bytes(b"not a video")
+    with patch.object(media, "probe", side_effect=media.MediaError("stricat")):
+        inventory = build_inventory(tmp_path, lambda *_, **__: None, "reception")
+    assert inventory.unreadable == {"broken.mp4": "stricat"}
+
+
+def test_a_broken_tool_is_not_recorded_as_an_unreadable_file(tmp_path: Path) -> None:
+    (tmp_path / "cam.mp4").write_bytes(b"a video")
+    with (
+        patch.object(media, "probe", side_effect=media.MediaToolError("ffprobe nu pornește")),
+        pytest.raises(media.MediaToolError),
+    ):
+        build_inventory(tmp_path, lambda *_, **__: None, "reception")
 
 
 def test_empty_folder_warns_and_claims_nothing() -> None:
