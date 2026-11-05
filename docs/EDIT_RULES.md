@@ -23,6 +23,15 @@ Rules, in order of application:
 9. **Lead-in:** the switch comes `lead_in` (0.15 s) before the line.
 10. **Snap to frame** and **merging** of consecutive cuts on the same angle.
 
+When rules collide:
+- **Coverage wins over everything.** A shot may stay under `min_shot` and lead-in is skipped if the alternative is a camera without image. A boundary snaps to the nearest frame at which both shots have image.
+- **`min_shot` wins over lead-in:** the switch stays on the line if moving it would shorten the previous shot under `min_shot`. A shot must be half a frame longer at each end before snapping, so snapping can't take it under the limit.
+- **No camera has image:** `Cut.angle = None`, reason `no_coverage`, so the result still covers the whole duration; the caller warns and puts it in the report.
+- **No wide:** gaps and overlaps fall back to a two-shot, then stay on the shot; rule 8 inserts nothing, except that a single speaker alternates between the close angles.
+- **Lead-in** applies only to a switch onto a line: going to WIDE earlier would cut off the end of a sentence.
+- **Rule 6** first joins pieces of one sentence across a pause up to `silence_to_wide` in which nobody else speaks, so a fragmented diarization doesn't look like a series of reactions.
+- **The end** is `duration` rounded down to a frame. Each `Cut` has a `reason` and a `review` flag; the „verifică” marker itself comes with the markers (§5). A low-confidence interval too short for its own shot keeps `review` on the shot that absorbs it.
+
 ## 2. Punch-in
 `plan_punchins(cuts, triggers, faces, source_res, out_res, rules) -> list[Cut]` — splits the affected cuts into before / zoom / after.
 - It runs in `editor(shorts)`, after `clipper`, so that the punchlines exist as triggers.
