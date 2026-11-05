@@ -29,6 +29,7 @@ from studio.models import (
     SetupWarning,
     Source,
     Speaker,
+    Sync,
     VideoMode,
 )
 from studio.pipeline.base import JobContext, Step
@@ -89,6 +90,31 @@ def classify_video(shows: Sequence[Sequence[str]], speakers: Sequence[str]) -> V
         return "DEDICATED"
     has_wide = any(set(speakers) <= set(camera) for camera in shows)
     return "WIDE_ONLY" if has_wide and not has_own_camera else "PARTIAL"
+
+
+def compute_capabilities(
+    cameras: int, speakers: int, video_mode: VideoMode | None, *, vision: bool
+) -> Capabilities:
+    """What can be done with this many usable cameras and speakers. Also used when refining."""
+    virtual_angles = vision and video_mode in ("WIDE_ONLY", "PARTIAL")
+    several_cameras = cameras > 1
+    return Capabilities(
+        switching=several_cameras or virtual_angles,
+        virtual_angles=virtual_angles,
+        vision=vision,
+        split_screen=speakers > 1 and (several_cameras or virtual_angles),
+    )
+
+
+def usable_cameras(setup: Setup, sync: Sync) -> list[Source]:
+    """The cameras with at least one clip placed on the timeline."""
+    return [
+        source
+        for source in setup.sources
+        if source.kind == "camera"
+        and source.excluded_reason is None
+        and any(f"{source.id}/{clip}" in sync.offsets for clip in source.clips)
+    ]
 
 
 def mode_label(audio_mode: str | None, video_mode: str | None) -> str | None:
@@ -173,7 +199,12 @@ class _Detection:
         with_mic = sum(1 for speaker in speakers if speaker.mic)
         audio_mode = classify_audio(len(speakers), with_mic)
         video_mode = classify_video([source.shows for source in usable], names)
-        capabilities = self._capabilities(usable, names, video_mode)
+        capabilities = compute_capabilities(
+            len(usable),
+            len(names),
+            video_mode,
+            vision=self.vision_available and self.config.vision.enabled,
+        )
         self._limit_warnings(usable, names, audio_mode, video_mode, capabilities)
         reference = self._reference_audio(sources)
         if audio_mode == "HYBRID" and reference == MIXDOWN:
@@ -492,19 +523,6 @@ class _Detection:
     def _has_real_gap(self, source: Source) -> bool:
         clips = [self.clips[path] for path in source.clips]
         return any(gap_between(earlier, later) > 0 for earlier, later in pairwise(clips))
-
-    def _capabilities(
-        self, usable: list[Source], names: list[str], video_mode: VideoMode | None
-    ) -> Capabilities:
-        vision = self.vision_available and self.config.vision.enabled
-        virtual_angles = vision and video_mode in ("WIDE_ONLY", "PARTIAL")
-        several_cameras = len(usable) > 1
-        return Capabilities(
-            switching=several_cameras or virtual_angles,
-            virtual_angles=virtual_angles,
-            vision=vision,
-            split_screen=len(names) > 1 and (several_cameras or virtual_angles),
-        )
 
     def _limit_warnings(
         self,

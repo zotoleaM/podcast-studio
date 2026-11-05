@@ -34,23 +34,13 @@ from studio.pipeline.edit_rules import (
     Interval,
     plan_cuts,
 )
+from studio.pipeline.setup import usable_cameras
 from studio.timeutil import format_span, parse_time
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
 DEFAULT_PROJECT_FPS = Fraction(30)
 INTERVALS_IN_A_MESSAGE = 3
-
-
-def usable_cameras(setup: Setup, sync: Sync) -> list[Source]:
-    """The cameras with at least one clip placed on the timeline."""
-    return [
-        source
-        for source in setup.sources
-        if source.kind == "camera"
-        and source.excluded_reason is None
-        and any(f"{source.id}/{clip}" in sync.offsets for clip in source.clips)
-    ]
 
 
 def camera_role(source: Source, speakers: Sequence[str], requested: AngleRole | None) -> AngleRole:

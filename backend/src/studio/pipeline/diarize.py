@@ -24,6 +24,7 @@ from studio.models import (
     ApprovalOption,
     ApprovalRequest,
     AudioMode,
+    Capabilities,
     ConfidenceFile,
     ConfidenceInterval,
     Setup,
@@ -44,7 +45,12 @@ from studio.pipeline.mics import (
     window_levels,
     windows_to_intervals,
 )
-from studio.pipeline.setup import classify_audio, mode_label
+from studio.pipeline.setup import (
+    classify_audio,
+    compute_capabilities,
+    mode_label,
+    usable_cameras,
+)
 from studio.pipeline.sync import coverage_gaps
 from studio.timeutil import format_clock, parse_time
 
@@ -61,6 +67,11 @@ MIC_MATCH_MIN_RATIO = Fraction(1, 2)
 DIARIZATION_CONFIDENCE = 0.7
 UNRELIABLE_CONFIDENCE = 0.4
 OTHER_SPEAKER = "__other__"
+CAPABILITY_TEXT = {
+    "switching": "schimbarea cadrelor",
+    "virtual_angles": "unghiurile virtuale",
+    "split_screen": "split screen",
+}
 
 
 @dataclass(frozen=True)
@@ -185,7 +196,7 @@ def refine_modes(
 ) -> SetupRefined:
     """What differs from setup.json now that it is known who really speaks.
 
-    Without turns nothing was learned about the speakers, so only the microphones can refine.
+    Without turns nothing was learned about the speakers, so only what really synced can refine.
     """
     audio = setup.audio_mode
     video = setup.video_mode
@@ -196,12 +207,27 @@ def refine_modes(
             audio = "PER_MIC"  # nobody without a microphone was heard
     if usable_cameras == 1 and speakers:
         video = _video_for_one_camera(video, len(speakers))
-    if audio == setup.audio_mode and video == setup.video_mode:
-        return SetupRefined()
+    capabilities = compute_capabilities(
+        usable_cameras,
+        len(speakers) or len(setup.speakers),
+        video,
+        vision=setup.capabilities.vision,
+    )
+    modes_changed = audio != setup.audio_mode or video != setup.video_mode
     return SetupRefined(
         audio_mode=audio if audio != setup.audio_mode else None,
         video_mode=video if video != setup.video_mode else None,
-        label=mode_label(audio, video),
+        label=mode_label(audio, video) if modes_changed else None,
+        capabilities=capabilities if capabilities != setup.capabilities else None,
+    )
+
+
+def describe_capability_changes(before: Capabilities, after: Capabilities) -> str:
+    """For the warning: what became possible or stopped being possible."""
+    return ", ".join(
+        f"{text} {'pornit' if getattr(after, name) else 'oprit'}"
+        for name, text in CAPABILITY_TEXT.items()
+        if getattr(before, name) != getattr(after, name)
     )
 
 
@@ -268,7 +294,9 @@ class _Diarize:
             self.ctx.work_dir / "confidence.json",
             ConfidenceFile(intervals=confidence_of(turns, self._is_reliable(turns))),
         )
-        refined = refine_modes(self.setup, strategy, turns, len(mics), self._usable_cameras())
+        refined = refine_modes(
+            self.setup, strategy, turns, len(mics), len(usable_cameras(self.setup, self.sync))
+        )
         write_model(self.ctx.work_dir / "setup_refined.json", refined)
         self._report_refinement(refined)
         self._log(f"Cine vorbește: {strategy}, {len(turns)} ture")
@@ -353,7 +381,8 @@ class _Diarize:
             gaps = coverage_gaps(recording, duration, min_gap=MIC_GAP_WARNING)
             if gaps:
                 shown = ", ".join(
-                    f"{format_clock(start)}–{format_clock(end)}" for start, end in gaps[:MIC_GAPS_IN_A_MESSAGE]
+                    f"{format_clock(start)}–{format_clock(end)}"
+                    for start, end in gaps[:MIC_GAPS_IN_A_MESSAGE]
                 )
                 more = "…" if len(gaps) > MIC_GAPS_IN_A_MESSAGE else ""
                 self._warn(f"Microfonul lui {names[speaker]} n-a înregistrat în: {shown}{more}.")
@@ -431,20 +460,14 @@ class _Diarize:
 
     # --- what the setup turned out to be ---
 
-    def _usable_cameras(self) -> int:
-        return sum(
-            1
-            for source in self.setup.sources
-            if source.kind == "camera"
-            and source.excluded_reason is None
-            and any(f"{source.id}/{clip}" in self.sync.offsets for clip in source.clips)
-        )
-
     def _report_refinement(self, refined: SetupRefined) -> None:
         if refined.audio_mode:
             self._warn(f"Audio corectat după ce am ascultat: {refined.audio_mode}.")
         if refined.video_mode:
             self._warn(f"Video corectat după vorbitorii găsiți: {refined.video_mode}.")
+        if refined.capabilities:
+            changes = describe_capability_changes(self.setup.capabilities, refined.capabilities)
+            self._warn(f"Posibilități corectate: {changes}.")
 
     def _warn(self, message: str) -> None:
         self.ctx.emit(self.agent, "warning", message)

@@ -119,7 +119,7 @@ The answers are saved in `work/<job>/answers.json` and can be copied into `episo
 }
 ```
 `method` is the one used by the clips that were really synced (`audio`, then `timecode`, then `manual`), or `null` if there was nothing to sync; `clip_methods` has each clip's own. Offsets are exact measurements in samples, not frame-aligned: the FCPXML step snaps them. Per-file details (duration, channels, audio lead) are in `inventory.json`.
-`diarize` writes the refined modes in `setup_refined.json`, and `JobContext` applies them over `setup.json`. `setup.json` is not rewritten, so the steps before `diarize` don't become stale.
+`diarize` writes the refined modes and `capabilities` in `setup_refined.json` (only what changed), and `JobContext` applies them over `setup.json`. Capabilities are recalculated with the same rule as in `setup`, from the cameras that really synced and the speakers really heard (`split_screen` needs two voices); `vision` isn't reconsidered. A change gets a warning. `setup.json` is not rewritten, so the steps before `diarize` don't become stale.
 Pydantic model in `models.py`; every step checks `capabilities` before attempting something.
 
 ## 8. The test matrix

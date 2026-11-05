@@ -185,14 +185,19 @@ class Setup(StrictModel):
 
 
 class SetupRefined(StrictModel):
-    """setup_refined.json: modes refined after diarization, applied over setup.json."""
+    """setup_refined.json: what diarization corrected, applied over setup.json. None = unchanged."""
 
     audio_mode: AudioMode | None = None
     video_mode: VideoMode | None = None
     label: str | None = None
+    capabilities: Capabilities | None = None
 
     def apply_to(self, setup: Setup) -> Setup:
-        return setup.model_copy(update=self.model_dump(exclude_none=True))
+        # The fields themselves: model_dump would turn `capabilities` into a plain dict.
+        values = {name: getattr(self, name) for name in type(self).model_fields}
+        return setup.model_copy(
+            update={name: value for name, value in values.items() if value is not None}
+        )
 
 
 class CoverageGap(StrictModel):

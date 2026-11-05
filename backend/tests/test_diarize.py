@@ -16,6 +16,7 @@ from studio.approvals import Approvals
 from studio.config import StudioConfig, load_episode
 from studio.events import EventBus, read_events
 from studio.models import (
+    Capabilities,
     ConfidenceFile,
     Setup,
     SetupRefined,
@@ -33,13 +34,14 @@ from studio.pipeline.diarize import (
     DiarizeStep,
     choose_strategy,
     confidence_of,
+    describe_capability_changes,
     label_time,
     match_labels_to_mics,
     merge_turns,
     refine_modes,
 )
 from studio.pipeline.ingest import IngestStep
-from studio.pipeline.setup import SetupStep
+from studio.pipeline.setup import SetupStep, compute_capabilities
 from studio.timeutil import parse_time
 
 if str(FIXTURES_DIR) not in sys.path:
@@ -163,11 +165,13 @@ def test_unreliable_confidence_falls_under_the_threshold_of_the_cuts() -> None:
 # --- refining the modes ---
 
 
-def setup_of(audio: str, video: str | None, speakers: int = 2) -> Setup:
+def setup_of(audio: str, video: str | None, speakers: int = 2, cameras: int = 1) -> Setup:
+    """A setup as detection would leave it, capabilities included."""
     return Setup(
         audio_mode=audio,  # type: ignore[arg-type]
         video_mode=video,  # type: ignore[arg-type]
         speakers=[Speaker(id=f"s{i}", name=f"S{i}") for i in range(speakers)],
+        capabilities=compute_capabilities(cameras, speakers, video, vision=False),  # type: ignore[arg-type]
     )
 
 
@@ -197,9 +201,72 @@ def test_several_voices_on_a_single_setup_become_a_wide() -> None:
     assert refined.label == "C"
 
 
-def test_one_voice_on_several_cameras_stays_as_it_was() -> None:
-    refined = refine_modes(setup_of("MIX", "DEDICATED"), "diarization", [mic("s0", 0, 1)], 0, 2)
-    assert refined == SetupRefined()
+def test_one_voice_on_several_cameras_keeps_the_modes_but_has_nothing_to_split() -> None:
+    setup = setup_of("MIX", "DEDICATED", cameras=2)
+    assert setup.capabilities.split_screen
+    refined = refine_modes(setup, "diarization", [mic("s0", 0, 1)], 0, 2)
+    assert (refined.audio_mode, refined.video_mode, refined.label) == (None, None, None)
+    assert refined.capabilities == setup.capabilities.model_copy(update={"split_screen": False})
+
+
+def test_a_camera_lost_at_sync_stops_the_shot_changes() -> None:
+    setup = setup_of("MIX", "PARTIAL", cameras=2)
+    turns = [mic("s0", 0, 1), mic("s1", 1, 2)]
+    refined = refine_modes(setup, "diarization", turns, 0, 1)
+    assert refined.video_mode is None
+    assert refined.capabilities == Capabilities()
+
+
+def test_several_voices_on_a_single_setup_can_use_virtual_angles_with_vision() -> None:
+    setup = setup_of("MIX", "SINGLE", 1)
+    setup.capabilities.vision = True
+    refined = refine_modes(setup, "diarization", [mic("s0", 0, 1), mic("s1", 1, 2)], 0, 1)
+    assert refined.video_mode == "WIDE_ONLY"
+    assert refined.capabilities == Capabilities(
+        switching=True, virtual_angles=True, vision=True, split_screen=True
+    )
+
+
+def test_one_voice_on_a_wide_needs_no_virtual_angles_even_with_vision() -> None:
+    setup = setup_of("MIX", "WIDE_ONLY")
+    setup.capabilities = compute_capabilities(1, 2, "WIDE_ONLY", vision=True)
+    assert setup.capabilities.virtual_angles
+    refined = refine_modes(setup, "diarization", [mic("s0", 0, 1)], 0, 1)
+    assert refined.video_mode == "SINGLE"
+    assert refined.capabilities == Capabilities(vision=True)
+
+
+def test_vision_is_not_turned_on_by_refining() -> None:
+    refined = refine_modes(
+        setup_of("MIX", "SINGLE", 1), "diarization", [mic("s0", 0, 1), mic("s1", 1, 2)], 0, 1
+    )
+    assert refined.capabilities is None or not refined.capabilities.vision
+
+
+def test_without_turns_the_speaker_count_comes_from_the_setup() -> None:
+    setup = setup_of("MIX", "PARTIAL", cameras=2)
+    assert refine_modes(setup, "none", [], 0, 2) == SetupRefined()
+
+
+def test_refined_capabilities_are_a_model_over_the_setup_and_survive_the_file() -> None:
+    setup = setup_of("MIX", "PARTIAL", cameras=2)
+    refined = SetupRefined.model_validate_json(
+        SetupRefined(capabilities=Capabilities(vision=True)).model_dump_json()
+    )
+    applied = refined.apply_to(setup)
+    assert isinstance(applied.capabilities, Capabilities)
+    assert applied.capabilities.vision
+    assert applied.video_mode == "PARTIAL"
+    assert SetupRefined().apply_to(setup) == setup
+
+
+def test_describing_changes_names_only_what_changed() -> None:
+    before = Capabilities(switching=True, split_screen=True)
+    after = Capabilities(switching=True, virtual_angles=True)
+    assert (
+        describe_capability_changes(before, after)
+        == "unghiurile virtuale pornit, split screen oprit"
+    )
 
 
 def test_a_mic_that_did_not_sync_changes_the_audio_mode() -> None:
@@ -424,6 +491,7 @@ def test_one_voice_found_on_one_camera_refines_to_single(job) -> None:  # type: 
     assert current.ctx.setup.video_mode == "SINGLE"
     assert current.ctx.setup.label == "D"
     assert any("Video corectat" in w for w in current.warnings)
+    assert isinstance(current.ctx.setup.capabilities, Capabilities)
 
 
 def test_a_rerun_decides_from_setup_json_not_from_its_own_refinement(job) -> None:  # type: ignore[no-untyped-def]
@@ -478,6 +546,21 @@ def test_a_mic_that_did_not_sync_is_left_out_with_a_warning(job, tmp_path: Path)
     assert {t.speaker for t in current.speakers.turns} == {"host"}
     assert any("nu e sincronizat" in w for w in current.warnings)
     assert current.refined.audio_mode == "HYBRID"
+
+
+def test_a_camera_that_did_not_sync_changes_what_the_job_can_do(job, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    current, scenario = job("cam2_mix_spk2")
+    assert current.ctx.setup.capabilities.switching
+    sync = current.sync
+    del sync.offsets["cam_guest/cam_guest.mp4"]
+    (tmp_path / "sync.json").write_text(sync.model_dump_json(), encoding="utf-8")
+    current.diarize(FakeWhisperX(scenario, timeline_zero(current, scenario)))
+    assert not current.ctx.setup.capabilities.switching
+    assert not current.ctx.setup.capabilities.split_screen
+    assert any("schimbarea cadrelor oprit" in w for w in current.warnings)
+    # setup.json itself stays as it was: the steps before diarize don't become stale.
+    original = Setup.model_validate_json((tmp_path / "setup.json").read_text("utf-8"))
+    assert original.capabilities.switching
 
 
 def test_no_reference_audio_gives_an_empty_result_with_a_warning(job, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]

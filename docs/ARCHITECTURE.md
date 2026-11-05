@@ -91,7 +91,7 @@ class Step(Protocol):
 | `error.log` | orchestrator | tracebacks of failed steps |
 | `inventory.json` | setup | every media file as ffprobe sees it, plus the unreadable ones |
 | `setup.json` | setup | sources, modes (`audio_mode` and `SINGLE` provisional until confirmed and refined, `docs/SETUP_DETECTION.md` §2), capabilities, warnings |
-| `setup_refined.json` | diarize | modes refined after diarization, applied over `setup.json` by `JobContext` |
+| `setup_refined.json` | diarize | modes and capabilities refined after diarization, applied over `setup.json` by `JobContext` |
 | `answers.json` | approvals | my answers to questions (reusable in `episode.toml`) |
 | `media/` | ingest | CFR copies (only for VFR sources) |
 | `audio.wav` | ingest | reference audio, mono 16 kHz |

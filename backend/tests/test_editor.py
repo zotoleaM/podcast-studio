@@ -39,10 +39,9 @@ from studio.pipeline.editor import (
     build_coverage,
     camera_role,
     project_frame_duration,
-    usable_cameras,
 )
 from studio.pipeline.ingest import IngestStep
-from studio.pipeline.setup import SetupStep
+from studio.pipeline.setup import SetupStep, usable_cameras
 from studio.timeutil import is_frame_aligned, parse_time
 
 if str(FIXTURES_DIR) not in sys.path:
