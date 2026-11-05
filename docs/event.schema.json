@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StudioEvent",
+  "type": "object",
+  "required": ["seq", "job_id", "agent", "type", "message", "ts"],
+  "additionalProperties": false,
+  "$defs": {
+    "agent": {
+      "enum": ["manager", "reception", "transcriber", "diarizer", "vision", "captioner", "editor", "clipper", "producer", "copywriter", "analyst"]
+    }
+  },
+  "properties": {
+    "seq": { "type": "integer", "minimum": 0 },
+    "job_id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]+$" },
+    "agent": { "$ref": "#/$defs/agent" },
+    "type": {
+      "enum": ["job_started", "task_started", "progress", "log", "warning", "task_done", "handoff", "approval_requested", "approval_resolved", "waiting", "error", "job_done"]
+    },
+    "message": { "type": "string", "maxLength": 120 },
+    "progress": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "handoff_to": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/agent" }] },
+    "artifact": { "type": ["string", "null"] },
+    "approval_id": { "type": ["string", "null"] },
+    "ts": { "type": "string", "format": "date-time" }
+  }
+}

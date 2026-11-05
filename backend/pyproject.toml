@@ -1,0 +1,47 @@
+[project]
+name = "studio"
+version = "0.1.0"
+description = "Agent-based podcast editing studio for Final Cut Pro: setup-agnostic multicam auto-cuts, shorts, Romanian subtitles, and a 3D office visualizer."
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "numpy",
+  "scipy",
+  "lxml",
+  "pydantic>=2",
+  "typer",
+  "fastapi",
+  "uvicorn[standard]",
+  "anthropic",
+  "python-dotenv",
+  "jsonschema",
+]
+
+[project.optional-dependencies]
+ml = ["whisperx"]
+vision = ["mediapipe", "opencv-python-headless"]
+vision-mac = [
+  "pyobjc-framework-Vision; sys_platform == 'darwin'",
+  "pyobjc-framework-Quartz; sys_platform == 'darwin'",
+]
+
+[project.scripts]
+studio = "studio.cli:app"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/studio"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: runs real models on samples/ (excluded by default)"]
+addopts = "-m 'not slow'"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

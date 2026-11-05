@@ -1,0 +1,17 @@
+# Discreet, for more serious clips: no word animation, only fade.
+name = "clean"
+font = "Inter"
+font_size = 52
+bold = false
+uppercase = false
+text_color = "#FFFFFF"
+active_color = "#FFFFFF"
+outline_color = "#000000"
+outline_width = 2
+shadow = 3
+position = "lower-third"
+margin_v = 300
+words_per_card = 6
+max_chars_per_line = 32
+max_lines = 2
+animation = "fade"

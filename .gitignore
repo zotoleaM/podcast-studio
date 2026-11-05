@@ -1,0 +1,27 @@
+# secrets and local config
+.env
+config/studio.toml
+
+# data
+samples/
+work/
+*.mp4
+*.mov
+*.wav
+!backend/tests/fixtures/*.wav
+backend/tests/fixtures/generated/
+config/learned_rules.toml
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# node
+office/node_modules/
+office/dist/
+
+# macOS
+.DS_Store

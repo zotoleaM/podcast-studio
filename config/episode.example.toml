@@ -1,0 +1,28 @@
+# samples/<ep>/episode.toml — EVERYTHING is optional. Without a file, the tool detects the setup on its own
+# and asks you only what it can't decide. Use it for names, glossary and overrides.
+
+title = "Episodul 1"              # ("Episode 1")
+subtitle_preset = "bold-pop"
+glossary = ["Zomed", "LSAC", "Final Cut"]
+
+[[speakers]]
+id = "host"
+name = "Mihai"
+# mic = "mic_mihai.wav"          # if you have a separate microphone (or "recorder.wav#1" for channel 1)
+# camera = "cam_wide"             # override for the automatic mapping
+
+[[speakers]]
+id = "guest"
+name = "Invitat"                  # ("Guest")
+# mic = "mic_invitat.wav"
+# camera = "cam_a"
+
+# Overrides for sources (only if the automatic detection gets it wrong):
+# [sources.cam_wide]
+# files = ["C0001.MP4", "C0002.MP4"]   # a camera that split the recording into two files
+# role = "wide"                        # "wide" / "single" / "two-shot"
+# [sources.cam_a]
+# files = ["cam_a.mp4"]
+# role = "single"
+# offset_seconds = 2.35                # only for a camera without audio and without timecode
+# crop_x = 0.0                         # manual framing for shorts, if you don't use vision

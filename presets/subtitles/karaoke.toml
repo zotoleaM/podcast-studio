@@ -1,0 +1,17 @@
+# The whole line visible, the spoken word gets colored in turn.
+name = "karaoke"
+font = "Inter"
+font_size = 64
+bold = true
+uppercase = false
+text_color = "#FFFFFF"
+active_color = "#2DD4BF"
+outline_color = "#111111"
+outline_width = 4
+shadow = 2
+position = "bottom"
+margin_v = 360
+words_per_card = 4
+max_chars_per_line = 28
+max_lines = 2
+animation = "karaoke"

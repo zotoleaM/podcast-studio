@@ -1,0 +1,110 @@
+# Copy to config/studio.toml and adjust. Everything has reasonable default values.
+
+[paths]
+samples_dir = "samples"
+work_dir = "work"
+media_root_map = {}               # rewrites path prefixes in the FCPXML (docs/FCPXML.md), e.g. Linux → Mac:
+                                  # { "/home/thinkpad/Desktop/projects/podcast-studio" = "/Users/<user>/Projects/podcast-studio" }
+
+[setup]                           # docs/SETUP_DETECTION.md
+reference_audio = "auto"          # "auto" = microphones > recorder > camera; or the id of a source
+sync_methods = ["timecode", "audio", "manual"]
+sync_sample_rate = 8000
+max_offset_seconds = 300
+max_drift_frames = 1
+transcode_vfr = true
+ask_when_ambiguous = true         # false = choose the highest-confidence option and note it in the report
+
+[mics]
+activity_db = 10                  # above the background noise
+bleed_margin_db = 6               # how much louder it must be than the other tracks
+window_ms = 50
+
+[transcribe]
+language = "ro"
+model = "large-v3"                # "medium" if it's too slow on CPU
+device = "cpu"
+compute_type = "int8"
+
+[diarize]
+min_speakers = 1
+max_speakers = 4
+max_reliable_speakers = 4
+
+[vision]                          # docs/VISION.md
+enabled = true                    # disabled automatically if the extra isn't installed
+backend = "auto"                  # "apple", "mediapipe" or "auto"
+sample_fps = 8
+mapping_min_margin = 0.25
+relabel_threshold = 0.6
+max_upscale = 1.2                 # how much virtual crop we allow above the output resolution
+virtual_framing = "medium"        # "close" (head) / "medium" (head + shoulders) / "wide"
+dead_zone = 0.06                  # fraction of the frame width
+max_pan_speed = 0.25              # fraction of the frame per second
+
+[edit]                            # docs/EDIT_RULES.md
+silence_to_wide = 1.5
+overlap_to_wide = 0.8
+confidence_min = 0.5
+min_turn = 1.0
+min_shot = 2.0
+max_closeup = 25.0
+wide_insert = 3.0
+lead_in = 0.15
+
+[punchin]
+enabled = true
+max_scale = 1.5
+energy_db = 8
+min_gap = 30.0
+min_duration = 2.0
+max_duration = 5.0
+style = "cut"                     # "cut" (instant) or "zoom" (animated)
+
+[split]
+enabled = true
+min_overlap = 1.2
+max_ratio = 0.3
+
+[jumpcut]
+max_pause = 0.6
+padding = 0.12
+remove_fillers = false
+
+[formats]
+shorts = ["9:16"]                 # add "4:5", "1:1" as needed
+
+[shorts]
+min_count = 3
+max_count = 8
+min_seconds = 20
+max_seconds = 60
+require_approval = true           # false or --yes = automatically approve top N
+
+[subtitles]                       # docs/SUBTITLES.md
+default_preset = "bold-pop"
+llm_proofread = false
+pause_split = 0.3
+fillers = ["ăă", "ăăm", "îî", "mm", "hmm"]   # ("uh", "um", "er", "mm", "hmm")
+fcp_mode = "titles"               # "titles" (Motion template) or "captions"
+fcp_title_name = "Studio Caption"
+
+[extras]
+marker_words = ["deci", "practic", "gen"]   # ("so", "basically", "like")
+long_pause = 2.0
+loudness_lufs = -14
+youtube_title_options = 10
+thumbnail_candidates = 6
+
+[eval]                            # docs/EVALUATION.md
+tolerance = 0.5
+min_episodes_for_tune = 3
+
+[llm]
+model = "claude-sonnet-5-5"
+max_tokens = 4096
+temperature = 0.4
+
+[server]
+host = "127.0.0.1"
+port = 8000

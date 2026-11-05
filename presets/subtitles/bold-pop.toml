@@ -1,0 +1,17 @@
+# Classic TikTok style: large letters, the active word colored, pop-in appearance.
+name = "bold-pop"
+font = "Montserrat"
+font_size = 78
+bold = true
+uppercase = true
+text_color = "#FFFFFF"
+active_color = "#FFD400"
+outline_color = "#000000"
+outline_width = 5
+shadow = 0
+position = "center"
+margin_v = 520
+words_per_card = 3
+max_chars_per_line = 22
+max_lines = 2
+animation = "pop"
