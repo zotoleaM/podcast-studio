@@ -45,9 +45,16 @@ The same principle applies to `SINGLE`, which also depends on the number of spea
 
 ## 3. Speaker detection from microphones (`pipeline/mics.py`)
 - RMS on 50 ms windows per track, in dB; per-track noise threshold = 10th percentile.
-- A track is "active" if: > noise + `mics.activity_db` (default 10 dB) **and** > the other tracks by `mics.bleed_margin_db` (default 6 dB) — this eliminates voice that "leaks" into the neighboring microphone.
-- Hysteresis + `min_turn` to avoid flicker; two tracks active at the same time = real overlap.
+- A track is "active" if all of these hold:
+  - it is > noise + `mics.activity_db` (default 10 dB);
+  - it is at most `mics.bleed_margin_db` (default 6 dB) **below the loudest track** — this eliminates voice that "leaks" into the neighboring microphone, while two people at similar levels both stay active;
+  - it is at most `mics.own_voice_margin_db` (default 15 dB) below its owner's usual level (95th percentile of the track's active windows) — in `HYBRID`, the voice of someone without a microphone is the loudest thing on the track, so only its level gives it away.
+- Time-based hysteresis: a pause up to `mics.hold_ms` (300 ms) doesn't end a turn; sounds under `mics.min_turn_ms` (250 ms) aren't turns. This is not `edit.min_turn`: short answers stay in `speakers.json`, `plan_cuts` decides about the camera, and `studio tune` can try other values on saved files. Two tracks active at the same time = real overlap.
+- A track has no data before it starts or after it stops: that time doesn't count towards its noise threshold, and a hole of at least 2 s gets a warning.
 - Result: the same format as diarization (`speakers.json`), so the rest of the pipeline doesn't know the difference.
+- Limits: a second voice more than the bleed margin below the first is treated as bleed, and on a microphone whose owner never speaks, the voice of someone without a microphone can pass as the owner's.
+
+**Combining with diarization (`HYBRID`, `pipeline/diarize.py`):** microphones are the more accurate, so a diarization label that is mostly a microphone's owner (≥ 50 % of its time) is replaced by that microphone, except where the microphone wasn't recording. The other labels belong to the speakers without a microphone; if that isn't clear, a `mapping` question shows when the voice speaks. Diarized turns have confidence 0.7, or 0.4 with more than `diarize.max_reliable_speakers` voices, which is below `edit.confidence_min`; microphone turns are fully trusted. What really synced decides: a microphone that didn't sync counts as missing, with a warning, and the refined `audio_mode` says so.
 
 ## 4. Sync
 - Order of preference: **common timecode** (only if all sources have TC and the difference between them is plausible) → **audio** (cross-correlation on each clip against the reference audio) → **manual offset** from `episode.toml`. An `offset_seconds` in `episode.toml` overrides the others for its source: it is where the camera starts relative to the start of the reference audio.

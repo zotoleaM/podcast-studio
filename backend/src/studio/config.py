@@ -43,7 +43,10 @@ class SetupConfig(StrictModel):
 class MicsConfig(StrictModel):
     activity_db: float = 10
     bleed_margin_db: float = 6
+    own_voice_margin_db: float = 15
     window_ms: int = 50
+    hold_ms: int = 300
+    min_turn_ms: int = 250
 
 
 class TranscribeConfig(StrictModel):

@@ -105,6 +105,19 @@ def decode_audio(path: Path, rate: int) -> np.ndarray:
     return np.frombuffer(raw, dtype=np.float32)
 
 
+def decode_channel(path: Path, channel: int, rate: int) -> np.ndarray:
+    """One channel (1-based) of a file as mono float32 at `rate`."""
+    pan = f"pan=mono|c0=c{channel - 1}"
+    raw = _run_ffmpeg_bytes(["-i", str(path), "-vn", "-af", pan, "-ar", str(rate), *_RAW_FLOAT])
+    return np.frombuffer(raw, dtype=np.float32)
+
+
+def wav_duration(path: Path) -> Fraction:
+    """The exact length of a WAV file, from its sample count."""
+    with wave.open(str(path), "rb") as file:
+        return Fraction(file.getnframes(), file.getframerate())
+
+
 def channels_are_independent(left: np.ndarray, right: np.ndarray) -> bool:
     """True if two channels carry different signals: separate mics, not stereo or dual mono."""
     left_level = float(np.sqrt(np.mean(np.square(left, dtype=np.float64)))) if len(left) else 0.0

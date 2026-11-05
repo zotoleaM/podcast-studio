@@ -3,12 +3,22 @@
 A model is added here by the milestone that first reads or writes that file.
 """
 
+from fractions import Fraction
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    PlainValidator,
+    RootModel,
+    field_validator,
+    model_validator,
+)
 
-from studio.timeutil import parse_time
+from studio.timeutil import format_time, parse_time
 
 AgentId = Literal[
     "manager",
@@ -42,12 +52,30 @@ VideoMode = Literal["DEDICATED", "PARTIAL", "WIDE_ONLY", "SINGLE"]
 SyncMethod = Literal["timecode", "audio", "manual"]
 # "reference": the clip is part of the reference audio, so its position comes from building it.
 ClipSyncMethod = Literal["timecode", "audio", "manual", "reference"]
+TurnSource = Literal["mic", "diarization"]
+SpeakerStrategy = Literal["mics", "diarization", "hybrid", "none"]
 ApprovalKind = Literal["setup", "mapping", "shorts"]
 # Who picked the answer: me in the terminal, --yes, or a setting in studio.toml.
 AnsweredBy = Literal["terminal", "yes", "config"]
 
 JOB_ID_PATTERN = r"^[a-zA-Z0-9_-]+$"
 MESSAGE_MAX_LENGTH = 120
+
+
+def _rational_time(value: object) -> Fraction:
+    """A time is rational everywhere: a Fraction in code, "N/Ds" on disk, never a float."""
+    if isinstance(value, Fraction):
+        return value
+    if isinstance(value, int) and not isinstance(value, bool):
+        return Fraction(value)
+    if isinstance(value, str):
+        return parse_time(value)
+    raise ValueError(f"Times must be rational, got {type(value).__name__}")
+
+
+RationalTime = Annotated[
+    Fraction, PlainValidator(_rational_time), PlainSerializer(format_time, return_type=str)
+]
 
 
 class StrictModel(BaseModel):
@@ -195,6 +223,41 @@ class Sync(StrictModel):
         for offset in offsets.values():
             parse_time(offset)
         return offsets
+
+
+class SpeakerTurn(StrictModel):
+    """One speaker talking over an interval of the reference timeline. Overlaps are allowed."""
+
+    speaker: str
+    start: RationalTime
+    end: RationalTime
+    source: TurnSource
+
+    @model_validator(mode="after")
+    def ends_after_it_starts(self) -> "SpeakerTurn":
+        if self.end <= self.start:
+            raise ValueError(f"A turn must end after it starts: {self.start}, {self.end}")
+        return self
+
+
+class SpeakersFile(StrictModel):
+    """speakers.json: who speaks when, whichever way it was found out."""
+
+    strategy: SpeakerStrategy
+    duration: RationalTime
+    turns: list[SpeakerTurn] = Field(default_factory=list)
+
+
+class ConfidenceInterval(StrictModel):
+    start: RationalTime
+    end: RationalTime
+    confidence: float = Field(ge=0, le=1)
+
+
+class ConfidenceFile(StrictModel):
+    """confidence.json: only the intervals known to be below full confidence."""
+
+    intervals: list[ConfidenceInterval] = Field(default_factory=list)
 
 
 class JobInfo(StrictModel):

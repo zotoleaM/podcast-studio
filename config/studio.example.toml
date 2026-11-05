@@ -17,8 +17,11 @@ ask_when_ambiguous = true         # false = choose the highest-confidence option
 
 [mics]
 activity_db = 10                  # above the background noise
-bleed_margin_db = 6               # how much louder it must be than the other tracks
+bleed_margin_db = 6               # a quieter track than the loudest one by more than this is bleed
+own_voice_margin_db = 15          # a track below its owner's usual voice by more than this is bleed
 window_ms = 50
+hold_ms = 300                     # a pause this short doesn't end a turn
+min_turn_ms = 250                 # shorter sounds aren't turns; edit.min_turn decides about the camera
 
 [transcribe]
 language = "ro"

@@ -1,6 +1,7 @@
 """media.py on tiny files made here. The full setup matrix is tested through setup and ingest."""
 
 import subprocess
+import wave
 from fractions import Fraction
 from pathlib import Path
 
@@ -14,6 +15,26 @@ from studio.timeutil import parse_time
 
 def ffmpeg(*arguments: str) -> None:
     subprocess.run(["ffmpeg", "-v", "error", "-y", *arguments], check=True)
+
+
+def test_decode_channel_picks_one_channel(tmp_path: Path) -> None:
+    path = tmp_path / "two.wav"
+    rate = 8000
+    left = (np.sin(np.arange(rate) * 0.1) * 0.5 * 32767).astype("<i2")
+    right = np.zeros(rate, dtype="<i2")
+    with wave.open(str(path), "wb") as file:
+        file.setnchannels(2)
+        file.setsampwidth(2)
+        file.setframerate(rate)
+        file.writeframes(np.column_stack((left, right)).tobytes())
+    assert np.abs(media.decode_channel(path, 1, rate)).max() > 0.4
+    assert np.abs(media.decode_channel(path, 2, rate)).max() == 0
+
+
+def test_wav_duration_is_exact(tmp_path: Path) -> None:
+    path = tmp_path / "a.wav"
+    media.write_wav(path, np.zeros(16001, dtype=np.float32), 16000)
+    assert media.wav_duration(path) == Fraction(16001, 16000)
 
 
 @pytest.fixture
