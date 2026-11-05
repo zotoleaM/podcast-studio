@@ -9,7 +9,7 @@ From raw footage it produces:
 
 and shows the whole process as a 3D isometric office where each agent works at its own desk. It also measures itself against my final edits and tunes its rules to my style.
 
-> Status: in development — see [docs/ROADMAP.md](docs/ROADMAP.md). Setup detection and sync (milestone 1) work on the synthetic test matrix and still have to be checked on a real episode. The later steps are placeholders, so no real editing happens yet.
+> Status: in development — see [docs/ROADMAP.md](docs/ROADMAP.md). Setup detection and sync (milestone 1) work on the synthetic test matrix and still have to be checked on a real episode. Milestone 2 has started: speaker detection from microphones and the cut rules exist, but WhisperX and the FCPXML don't yet. The later steps are placeholders, so no real editing happens yet.
 
 ## What works today
 ```bash
@@ -19,10 +19,13 @@ uv run studio run <folder> --job test          # any folder, even an empty one
 uv run studio run <folder> --job test --yes    # answer questions automatically
 uv run studio step setup --job test --source <folder>
 uv run studio step ingest --job test           # the job remembers its folder
+uv run studio step diarize --job test
 uv run pytest -q                               # the first run generates the synthetic matrix (about 90 s)
 ```
 - `setup` probes every media file and works out the sources (split files included), the audio × video mode, the capabilities and the limits: `inventory.json`, `setup.json`. What it can't tell, it asks; `episode.toml` can answer in advance.
 - `ingest` makes CFR copies of VFR clips, writes the reference audio and syncs each clip by timecode, sound or manual offset, measuring drift and coverage gaps: `media/`, `audio.wav`, `sync.json`.
+- `diarize` finds out who speaks from separate microphones, filtering the voice that leaks between them: `speakers.json`, `confidence.json`, `setup_refined.json`. Diarization of a shared sound is ready to plug in but has no model yet, so an episode with a single mix gets a warning and no turns.
+- `edit_rules.plan_cuts` turns the turns into cuts, for any mix of cameras and virtual angles. No step calls it yet.
 - Each job also writes `events.jsonl`, `out/report.md`, plus `dummy/<step>.json` placeholders for the steps not built yet. If a step fails, the report is still written, saying what worked and where it stopped.
 - Vision is skipped, with a log event explaining why.
 - One placeholder step asks a real question in the terminal. Without a terminal and without `--yes`, the job stops with a clear message instead of deciding for you.

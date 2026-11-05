@@ -1,3 +1,4 @@
+from fractions import Fraction
 from pathlib import Path
 
 from studio.config import EpisodeConfig, StudioConfig
@@ -8,13 +9,57 @@ from studio.models import (
     ApprovalRecord,
     ApprovalRequest,
     ApprovalsFile,
+    ConfidenceFile,
+    ConfidenceInterval,
     Event,
     Setup,
     Source,
+    SpeakersFile,
+    SpeakerTurn,
     Sync,
 )
 from studio.pipeline.base import JobContext
 from studio.pipeline.report import ReportStep, build_report
+
+
+def test_the_report_says_who_speaks_and_how_much_is_uncertain(tmp_path: Path) -> None:
+    speakers = SpeakersFile(
+        strategy="hybrid",
+        duration=Fraction(100),
+        turns=[
+            SpeakerTurn(speaker="host", start=Fraction(0), end=Fraction(60), source="mic"),
+            SpeakerTurn(
+                speaker="guest", start=Fraction(60), end=Fraction(90), source="diarization"
+            ),
+        ],
+    )
+    confidence = ConfidenceFile(
+        intervals=[
+            ConfidenceInterval(start=Fraction(60), end=Fraction(85), confidence=0.4),
+            ConfidenceInterval(start=Fraction(85), end=Fraction(90), confidence=0.7),
+        ]
+    )
+    report = build_report(
+        "ep", tmp_path, None, [], ApprovalsFile(), None, speakers, confidence, 0.5
+    )
+    assert "## Cine vorbește" in report
+    assert "microfoane + diarizare" in report
+    assert "- host: 1.0 min" in report
+    assert "- guest: 0.5 min" in report
+    assert "Confidență scăzută: 25% din episod" in report
+
+
+def test_without_turns_the_report_does_not_claim_any_confidence(tmp_path: Path) -> None:
+    speakers = SpeakersFile(strategy="none", duration=Fraction(100))
+    report = build_report(
+        "ep", tmp_path, None, [], ApprovalsFile(), None, speakers, ConfidenceFile(), 0.5
+    )
+    assert "necunoscut" in report
+    assert "Confidență" not in report
+
+
+def test_the_report_has_no_speaker_section_before_diarize(tmp_path: Path) -> None:
+    assert "Cine vorbește" not in build_report("ep", tmp_path, None, [], ApprovalsFile())
 
 
 def event(seq: int, type_: str, message: str) -> Event:

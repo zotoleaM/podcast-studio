@@ -1,16 +1,37 @@
 """The manager agent's report. Minimal for now; each milestone adds what it now knows."""
 
 from collections.abc import Sequence
+from fractions import Fraction
 from pathlib import Path
+from typing import TypeVar
+
+from pydantic import BaseModel
 
 from studio.approvals import load_approvals
 from studio.events import read_events
 from studio.fsutil import atomic_write_text
-from studio.models import AgentId, ApprovalRecord, ApprovalsFile, Event, Setup, Sync
+from studio.models import (
+    AgentId,
+    ApprovalRecord,
+    ApprovalsFile,
+    ConfidenceFile,
+    Event,
+    Setup,
+    SpeakersFile,
+    Sync,
+)
 from studio.pipeline.base import STEP_STARTED_PREFIX, JobContext, Step
+
+ModelT = TypeVar("ModelT", bound=BaseModel)
 
 NOT_DETECTED = "nedetectat"
 ANSWERED_BY_TEXT = {"yes": "--yes", "config": "setare din studio.toml"}
+STRATEGY_TEXT = {
+    "mics": "din microfoane",
+    "diarization": "diarizare pe mix",
+    "hybrid": "microfoane + diarizare pe mix",
+    "none": "necunoscut (fără microfoane și fără diarizare)",
+}
 
 
 def build_report(
@@ -20,6 +41,9 @@ def build_report(
     events: Sequence[Event],
     approvals: ApprovalsFile,
     sync: Sync | None = None,
+    speakers: SpeakersFile | None = None,
+    confidence: ConfidenceFile | None = None,
+    confidence_min: float = 0.5,
 ) -> str:
     """Build report.md. Only the last run of each step counts, so a fixed problem disappears."""
     runs = _last_runs(events)
@@ -40,6 +64,7 @@ def build_report(
         *_source_lines(setup),
         "",
         *_sync_lines(sync),
+        *_speaker_lines(speakers, confidence, confidence_min),
         "## Limite și avertismente",
         *([f"- {warning}" for warning in warnings] or ["Niciun avertisment."]),
         "",
@@ -57,7 +82,10 @@ def write_report(ctx: JobContext) -> None:
         ctx.setup,
         read_events(ctx.work_dir / "events.jsonl"),
         load_approvals(ctx.work_dir),
-        _read_sync(ctx.work_dir / "sync.json"),
+        _read_model(ctx.work_dir / "sync.json", Sync),
+        _read_model(ctx.work_dir / "speakers.json", SpeakersFile),
+        _read_model(ctx.work_dir / "confidence.json", ConfidenceFile),
+        ctx.config.edit.confidence_min,
     )
     atomic_write_text(ctx.work_dir / "out" / "report.md", report)
 
@@ -73,10 +101,10 @@ class ReportStep(Step):
         write_report(ctx)
 
 
-def _read_sync(path: Path) -> Sync | None:
+def _read_model(path: Path, model: type[ModelT]) -> ModelT | None:
     if not path.exists():
         return None
-    return Sync.model_validate_json(path.read_text(encoding="utf-8"))
+    return model.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def _last_runs(events: Sequence[Event]) -> dict[str, list[Event]]:
@@ -141,6 +169,25 @@ def _sync_lines(sync: Sync | None) -> list[str]:
     ]
     lines += [f"- Drift {source}: {frames:g} cadre" for source, frames in sync.drift_frames.items()]
     lines += [f"- Exclus {key}: {reason}" for key, reason in sync.excluded.items()]
+    return [*lines, ""]
+
+
+def _speaker_lines(
+    speakers: SpeakersFile | None, confidence: ConfidenceFile | None, confidence_min: float
+) -> list[str]:
+    if speakers is None:
+        return []
+    lines = ["## Cine vorbește", f"- Metodă: {STRATEGY_TEXT[speakers.strategy]}"]
+    seconds: dict[str, float] = {}
+    for turn in speakers.turns:
+        seconds[turn.speaker] = seconds.get(turn.speaker, 0.0) + float(turn.end - turn.start)
+    lines += [f"- {speaker}: {value / 60:.1f} min" for speaker, value in sorted(seconds.items())]
+    if confidence is not None and speakers.turns and speakers.duration > 0:
+        low = sum(
+            (i.end - i.start for i in confidence.intervals if i.confidence < confidence_min),
+            Fraction(0),
+        )
+        lines.append(f"- Confidență scăzută: {float(low / speakers.duration):.0%} din episod")
     return [*lines, ""]
 
 

@@ -27,10 +27,10 @@ Specification: `docs/SETUP_DETECTION.md`.
 
 ## Milestone 2 — Who is speaking + cuts + main FCPXML (1–2 wks) — the hard part
 From this milestone, everything related to Final Cut moves to the Mac.
-- [ ] `mics.py`: detection from separate tracks, with bleed filtering (tests on fixtures with −20 dB bleed)
+- [x] `mics.py`: detection from separate tracks, with bleed filtering (tests on fixtures with −20 dB bleed)
 - [ ] transcription + diarization with WhisperX (CPU int8); check the API of the installed version; cache
-- [ ] `diarize.py` chooses the strategy according to `audio_mode` (including `HYBRID`) and writes the refined modes in `setup_refined.json` (`docs/SETUP_DETECTION.md` §7)
-- [ ] `edit_rules.plan_cuts` with coverage and confidence, all the cases from `docs/EDIT_RULES.md` §1
+- [ ] `diarize.py` chooses the strategy according to `audio_mode` (including `HYBRID`) and writes the refined modes in `setup_refined.json` (`docs/SETUP_DETECTION.md` §7) — done and tested with a mock; open until the WhisperX adapter exists
+- [x] `edit_rules.plan_cuts` with coverage and confidence, all the cases from `docs/EDIT_RULES.md` §1 — pure functions; the `editor(main)` step that calls them and writes `cuts.json` is still a placeholder
 - [ ] `fcpxml.py`: multicam (including angles from several files), the main project, compared with `reference_multicam.fcpxml` and `reference_multiclip.fcpxml`; written by `editor(shorts)`, which has no short projects to add yet
 - [ ] `paths.media_root_map`: to be tested with an FCPXML generated on Ubuntu and imported into Final Cut on the Mac (`docs/FCPXML.md`)
 - [ ] `fcpxml-reviewer` green
