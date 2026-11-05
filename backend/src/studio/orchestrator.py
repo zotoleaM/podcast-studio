@@ -8,7 +8,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from studio.models import AgentId, Setup
-from studio.pipeline.base import JobContext, Step
+from studio.pipeline.base import STEP_DONE_PREFIX, STEP_STARTED_PREFIX, JobContext, Step
+from studio.pipeline.report import write_report
 
 
 class JobFailed(Exception):
@@ -45,14 +46,14 @@ def _execute(ctx: JobContext, step: Step, steps: Sequence[Step], *, force: bool)
         if missing:
             raise FileNotFoundError(f"lipsesc fișierele de intrare: {', '.join(missing)}")
 
-        ctx.emit(step.agent, "task_started", f"Încep: {step.name}")
+        ctx.emit(step.agent, "task_started", f"{STEP_STARTED_PREFIX}{step.name}")
         step.run(ctx)
         missing = _missing(ctx.work_dir, step.produces)
         if missing:
             raise FileNotFoundError(f"nu a scris: {', '.join(missing)}")
 
         artifact = step.produces[0] if step.produces else None
-        ctx.emit(step.agent, "task_done", f"Gata: {step.name}", artifact=artifact)
+        ctx.emit(step.agent, "task_done", f"{STEP_DONE_PREFIX}{step.name}", artifact=artifact)
         next_agent = _next_agent(ctx.setup, step, steps)
         if next_agent is not None:
             ctx.emit(
@@ -67,7 +68,17 @@ def _execute(ctx: JobContext, step: Step, steps: Sequence[Step], *, force: bool)
             log.write(f"--- {step.name}\n{traceback.format_exc()}\n")
         message = f"{step.name}: {exc}"
         ctx.emit(step.agent, "error", message)
+        _write_partial_report(ctx)
         raise JobFailed(message) from exc
+
+
+def _write_partial_report(ctx: JobContext) -> None:
+    """What worked and where it stopped. A failure here must not hide the original error."""
+    try:
+        write_report(ctx)
+    except Exception:  # noqa: BLE001 - the traceback goes to error.log
+        with (ctx.work_dir / "error.log").open("a", encoding="utf-8") as log:
+            log.write(f"--- raport parțial\n{traceback.format_exc()}\n")
 
 
 def _missing(work_dir: Path, relative_paths: Sequence[str]) -> list[str]:

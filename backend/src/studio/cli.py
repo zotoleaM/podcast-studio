@@ -13,7 +13,7 @@ from studio.fsutil import write_model
 from studio.models import JOB_ID_PATTERN, Event, JobInfo
 from studio.orchestrator import JobFailed, run_job, run_single_step
 from studio.pipeline.base import JobContext
-from studio.pipeline.dummy import dummy_steps
+from studio.pipeline.dummy import pipeline_steps
 
 USAGE_ERROR = 2
 JOB_ERROR = 1
@@ -40,7 +40,7 @@ def run(
 ) -> None:
     """Run the whole pipeline on an episode folder."""
     ctx = _build_context(job, source, yes=yes)
-    steps = dummy_steps()
+    steps = pipeline_steps()
     try:
         run_job(ctx, steps, force=force)
     except JobFailed as exc:
@@ -61,7 +61,7 @@ def step(
     force: ForceOption = False,
 ) -> None:
     """Run a single step of a job."""
-    steps = dummy_steps()
+    steps = pipeline_steps()
     names = [candidate.name for candidate in steps]
     if name not in names:
         _usage_error(f"Pas necunoscut: {name}. Pași: {', '.join(names)}")

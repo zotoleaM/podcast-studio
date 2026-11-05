@@ -33,6 +33,7 @@ podcast-studio/
 │   │       ├── base.py          # the Step class
 │   │       ├── setup.py         # reception agent: inventory + classification (SETUP_DETECTION)
 │   │       ├── ingest.py        # reception agent: CFR, reference audio, sync
+│   │       ├── sync.py          # sync math: alignment, drift, timecode, coverage (pure functions)
 │   │       ├── transcribe.py    # transcriber agent
 │   │       ├── diarize.py       # diarizer agent: chooses mics.py or diarization; refines the provisional modes
 │   │       ├── mics.py          # speaker detection from separate tracks (pure functions)
@@ -78,7 +79,7 @@ class Step(Protocol):
 ```
 - `JobContext`: `job_id`, `work_dir`, `source`, `episode`, `config`, `setup` (after the first step; `setup.json` with `setup_refined.json` applied over it, once that exists), `emit`, `ask` (approval request).
 - The orchestrator skips a step if its outputs are newer than its inputs (or with `--force`), and steps with `enabled() == False` (with a `log` event explaining why).
-- A step that fails stops the job: `error` event, traceback in `work/<job>/error.log`, non-zero exit code.
+- A step that fails stops the job: `error` event, traceback in `work/<job>/error.log`, a partial `out/report.md` (what worked, where it stopped, the error), non-zero exit code.
 - **Retry is deferred** until a real step needs it: no step can fail transiently yet, and its behavior isn't specified. Until then the orchestrator does not retry.
 - Atomic write: `*.tmp` → `rename` (`fsutil.py`).
 
@@ -88,12 +89,13 @@ class Step(Protocol):
 | `job.json` | cli | job id and its episode folder; a job stays bound to one folder, so the cache can't serve another folder's results |
 | `events.jsonl` | events | every event of the job, across reruns |
 | `error.log` | orchestrator | tracebacks of failed steps |
+| `inventory.json` | setup | every media file as ffprobe sees it, plus the unreadable ones |
 | `setup.json` | setup | sources, modes (`audio_mode` and `SINGLE` provisional until confirmed and refined, `docs/SETUP_DETECTION.md` §2), capabilities, warnings |
 | `setup_refined.json` | diarize | modes refined after diarization, applied over `setup.json` by `JobContext` |
 | `answers.json` | approvals | my answers to questions (reusable in `episode.toml`) |
 | `media/` | ingest | CFR copies (only for VFR sources) |
 | `audio.wav` | ingest | reference audio, mono 16 kHz |
-| `sync.json` | ingest | method, offset per clip (rational), measured drift — the only place with the offsets |
+| `sync.json` | ingest | method, offset per clip (rational), measured drift, excluded clips, coverage gaps, CFR copies — the only place with the offsets |
 | `transcript.json` | transcribe | segments + words with `start`/`end` |
 | `speakers.json` | diarize (+ vision) | turns `{speaker, start, end, source}` |
 | `faces.json` | vision | face tracks per camera |
@@ -114,7 +116,7 @@ class Step(Protocol):
 Shorts have two folders: final results in `out/shorts/`, intermediate files (previews, `.ass`) in `work/<job_id>/shorts/`.
 
 ## Responsibilities
-- `edit_rules.py`, `fcpxml.py`, `mics.py`, `ass.py`, `vision/lips.py`, `vision/mapping.py`, `vision/tracking.py`: **pure functions**, tested with small fixtures.
+- `sync.py`, `edit_rules.py`, `fcpxml.py`, `mics.py`, `ass.py`, `vision/lips.py`, `vision/mapping.py`, `vision/tracking.py`: **pure functions**, tested with small fixtures.
 - Only `media.py` runs FFmpeg/ffprobe; only `llm.py` talks to Anthropic; only `vision/backends.py` touches the face models.
 - Heavy dependencies are optional extras (`ml`, `vision`, `vision-mac`); the code checks the import and sets `capabilities` accordingly.
 

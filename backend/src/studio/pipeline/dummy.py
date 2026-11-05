@@ -1,16 +1,17 @@
-"""Placeholder steps for the whole flow in docs/SPEC.md. Each milestone replaces some of them.
+"""The flow in docs/SPEC.md: real steps where they exist, placeholders for the rest.
 
-They write `dummy/<step>.json` instead of the real files (transcript.json, cuts.json, ...), so
-nothing downstream can mistake a placeholder for a result. The exception is setup.json, which
-the orchestrator needs in order to read `capabilities`.
+Placeholders write `dummy/<step>.json` instead of the real files (transcript.json, cuts.json, ...),
+so nothing downstream can mistake a placeholder for a result. Each milestone replaces some of them.
 """
 
 import json
 
-from studio.fsutil import atomic_write_text, write_model
-from studio.models import AgentId, ApprovalOption, ApprovalRequest, Setup, SetupWarning
+from studio.fsutil import atomic_write_text
+from studio.models import AgentId, ApprovalOption, ApprovalRequest, Setup
 from studio.pipeline.base import JobContext, Step
+from studio.pipeline.ingest import IngestStep
 from studio.pipeline.report import ReportStep
+from studio.pipeline.setup import SetupStep
 
 SHORTS_APPROVAL_ID = "dummy.shorts_approval"
 
@@ -33,23 +34,6 @@ class DummyStep(Step):
     def _write_marker(self, ctx: JobContext, **extra: str) -> None:
         content = {"step": self.name, "dummy": True, **extra}
         atomic_write_text(ctx.work_dir / self.produces[0], json.dumps(content, indent=2) + "\n")
-
-
-class DummySetupStep(Step):
-    """Writes a setup.json that claims nothing: real detection arrives at milestone 1."""
-
-    def __init__(self) -> None:
-        self.name = "setup"
-        self.agent: AgentId = "reception"
-        self.requires: list[str] = []
-        self.produces = ["setup.json"]
-        self.reads_source = True
-
-    def run(self, ctx: JobContext) -> None:
-        message = "Pas dummy: setup-ul nu e detectat încă"
-        ctx.emit(self.agent, "warning", message)
-        setup = Setup(warnings=[SetupWarning(code="DUMMY_SETUP", message=message)])
-        write_model(ctx.work_dir / "setup.json", setup)
 
 
 class DummyVisionStep(DummyStep):
@@ -84,11 +68,11 @@ class DummyShortsApprovalStep(DummyStep):
         self._write_marker(ctx, approval_id=SHORTS_APPROVAL_ID, answer=answer)
 
 
-def dummy_steps() -> list[Step]:
+def pipeline_steps() -> list[Step]:
     return [
-        DummySetupStep(),
-        DummyStep("ingest", "reception", ["setup.json"]),
-        DummyStep("transcribe", "transcriber", [_marker("ingest")]),
+        SetupStep(),
+        IngestStep(),
+        DummyStep("transcribe", "transcriber", ["sync.json"]),
         DummyStep("diarize", "diarizer", [_marker("transcribe")]),
         DummyVisionStep([_marker("diarize")]),
         DummyStep("captions", "captioner", [_marker("diarize")]),

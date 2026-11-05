@@ -10,6 +10,8 @@ from studio.models import (
     ApprovalsFile,
     Event,
     Setup,
+    Source,
+    Sync,
 )
 from studio.pipeline.base import JobContext
 from studio.pipeline.report import ReportStep, build_report
@@ -34,7 +36,11 @@ def record(answered_by: str, answer: str = "a") -> ApprovalRecord:
         options=[ApprovalOption(value="a", label="Da")],
     )
     return ApprovalRecord(
-        request=request, agent="reception", status="resolved", answer=answer, answered_by=answered_by
+        request=request,
+        agent="reception",
+        status="resolved",
+        answer=answer,
+        answered_by=answered_by,
     )
 
 
@@ -78,7 +84,9 @@ def test_report_lists_every_warning() -> None:
 
 
 def test_a_warning_repeated_by_a_rerun_appears_once() -> None:
-    report = build([event(0, "warning", "Camera fără audio"), event(5, "warning", "Camera fără audio")])
+    report = build(
+        [event(0, "warning", "Camera fără audio"), event(5, "warning", "Camera fără audio")]
+    )
     assert report.count("Camera fără audio") == 1
 
 
@@ -125,3 +133,88 @@ def test_report_step_writes_the_file_through_a_real_bus(tmp_path: Path) -> None:
     )
     ReportStep(requires=[]).run(ctx)
     assert "Camera fără audio" in (work_dir / "out" / "report.md").read_text(encoding="utf-8")
+
+
+def test_a_finished_job_says_so_and_lists_its_steps() -> None:
+    events = [
+        event(0, "job_started", "Pornesc"),
+        event(1, "task_started", "Încep: setup"),
+        event(2, "task_done", "Gata: setup"),
+        event(3, "task_started", "Încep: ingest"),
+        event(4, "task_done", "Gata: ingest"),
+    ]
+    report = build(events)
+    assert "Job terminat." in report
+    assert "Pași reușiți: setup, ingest" in report
+    assert "parțial" not in report
+
+
+def test_a_stopped_job_says_where() -> None:
+    events = [
+        event(0, "task_started", "Încep: setup"),
+        event(1, "task_done", "Gata: setup"),
+        event(2, "task_started", "Încep: ingest"),
+        event(3, "error", "ingest: fișier stricat"),
+    ]
+    report = build(events)
+    assert "Raport parțial" in report
+    assert "Pași reușiți: setup" in report
+    assert "Oprit la: ingest: fișier stricat" in report
+
+
+def test_an_error_fixed_by_a_rerun_disappears() -> None:
+    events = [
+        event(0, "task_started", "Încep: ingest"),
+        event(1, "error", "ingest: fișier stricat"),
+        event(2, "job_started", "Pornesc"),
+        event(3, "task_started", "Încep: ingest"),
+        event(4, "task_done", "Gata: ingest"),
+    ]
+    report = build(events)
+    assert "parțial" not in report
+    assert "stricat" not in report
+
+
+def test_a_warning_fixed_by_a_rerun_of_its_step_disappears() -> None:
+    events = [
+        event(0, "task_started", "Încep: setup"),
+        event(1, "warning", "Camera fără audio"),
+        event(2, "task_done", "Gata: setup"),
+        event(3, "task_started", "Încep: setup"),
+        event(4, "task_done", "Gata: setup"),
+    ]
+    assert "Camera fără audio" not in build(events)
+
+
+def test_a_warning_of_a_cached_step_stays_when_another_step_reruns() -> None:
+    events = [
+        event(0, "task_started", "Încep: setup"),
+        event(1, "warning", "Camera fără audio"),
+        event(2, "task_done", "Gata: setup"),
+        event(3, "task_started", "Încep: ingest"),
+        event(4, "task_done", "Gata: ingest"),
+    ]
+    assert "Camera fără audio" in build(events)
+
+
+def test_the_report_describes_sources_and_sync() -> None:
+    setup = Setup(
+        reference_audio="cam_wide",
+        sources=[
+            Source(id="cam_wide", kind="camera", clips=["a.mp4"]),
+            Source(id="cam_b", kind="camera", clips=["b.mp4"], excluded_reason="fără sunet"),
+        ],
+    )
+    sync = Sync(
+        method="audio",
+        offsets={"cam_wide/a.mp4": "0s"},
+        clip_methods={"cam_wide/a.mp4": "reference"},
+        drift_frames={"cam_wide": 0.0},
+        excluded={"cam_b/b.mp4": "fără sunet"},
+    )
+    report = build_report("ep01", Path("/x"), setup, [], ApprovalsFile(), sync)
+    assert "Referință audio: cam_wide" in report
+    assert "cam_b (camera): b.mp4 — exclusă: fără sunet" in report
+    assert "Metodă: audio" in report
+    assert "cam_wide/a.mp4: 0s (reference)" in report
+    assert "Exclus cam_b/b.mp4: fără sunet" in report

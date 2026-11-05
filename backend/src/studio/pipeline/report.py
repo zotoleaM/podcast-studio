@@ -6,8 +6,8 @@ from pathlib import Path
 from studio.approvals import load_approvals
 from studio.events import read_events
 from studio.fsutil import atomic_write_text
-from studio.models import AgentId, ApprovalRecord, ApprovalsFile, Event, Setup
-from studio.pipeline.base import JobContext, Step
+from studio.models import AgentId, ApprovalRecord, ApprovalsFile, Event, Setup, Sync
+from studio.pipeline.base import STEP_STARTED_PREFIX, JobContext, Step
 
 NOT_DETECTED = "nedetectat"
 ANSWERED_BY_TEXT = {"yes": "--yes", "config": "setare din studio.toml"}
@@ -19,20 +19,27 @@ def build_report(
     setup: Setup | None,
     events: Sequence[Event],
     approvals: ApprovalsFile,
+    sync: Sync | None = None,
 ) -> str:
-    """Build report.md. Warnings are deduplicated because a rerun can repeat them."""
-    warnings = list(dict.fromkeys(e.message for e in events if e.type == "warning"))
+    """Build report.md. Only the last run of each step counts, so a fixed problem disappears."""
+    runs = _last_runs(events)
+    current = [event for run in runs.values() for event in run]
+    warnings = list(dict.fromkeys(e.message for e in current if e.type == "warning"))
     automatic = [r for r in approvals.records if r.answered_by in ANSWERED_BY_TEXT]
     lines = [
         f"# Raport — {job_id}",
         "",
         f"Folder: `{source}`",
         "",
+        *_status_lines(events, runs),
+        "",
         "## Setup",
         f"- Audio: {_mode(setup.audio_mode if setup else None)}",
         f"- Video: {_mode(setup.video_mode if setup else None)}",
         f"- Etichetă: {_mode(setup.label if setup else None)}",
+        *_source_lines(setup),
         "",
+        *_sync_lines(sync),
         "## Limite și avertismente",
         *([f"- {warning}" for warning in warnings] or ["Niciun avertisment."]),
         "",
@@ -40,6 +47,19 @@ def build_report(
         *([_decision(record) for record in automatic] or ["Nicio decizie automată."]),
     ]
     return "\n".join(lines) + "\n"
+
+
+def write_report(ctx: JobContext) -> None:
+    """Write out/report.md from what the job has produced so far."""
+    report = build_report(
+        ctx.job_id,
+        ctx.source,
+        ctx.setup,
+        read_events(ctx.work_dir / "events.jsonl"),
+        load_approvals(ctx.work_dir),
+        _read_sync(ctx.work_dir / "sync.json"),
+    )
+    atomic_write_text(ctx.work_dir / "out" / "report.md", report)
 
 
 class ReportStep(Step):
@@ -50,14 +70,78 @@ class ReportStep(Step):
         self.produces = ["out/report.md"]
 
     def run(self, ctx: JobContext) -> None:
-        report = build_report(
-            ctx.job_id,
-            ctx.source,
-            ctx.setup,
-            read_events(ctx.work_dir / "events.jsonl"),
-            load_approvals(ctx.work_dir),
-        )
-        atomic_write_text(ctx.work_dir / self.produces[0], report)
+        write_report(ctx)
+
+
+def _read_sync(path: Path) -> Sync | None:
+    if not path.exists():
+        return None
+    return Sync.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def _last_runs(events: Sequence[Event]) -> dict[str, list[Event]]:
+    """The events of each step's latest run, in order. "" holds what came before any step."""
+    runs: dict[str, list[Event]] = {"": []}
+    current = ""
+    for event in events:
+        if event.type == "task_started" and event.message.startswith(STEP_STARTED_PREFIX):
+            current = event.message.removeprefix(STEP_STARTED_PREFIX)
+            runs.pop(current, None)
+            runs[current] = []
+        runs[current].append(event)
+    return runs
+
+
+def _status_lines(events: Sequence[Event], runs: dict[str, list[Event]]) -> list[str]:
+    finished = [
+        step
+        for step, run in runs.items()
+        if step and any(event.type == "task_done" for event in run)
+    ]
+    done = ", ".join(finished) or "niciunul"
+    stopped = _stopping_error(events)
+    if stopped is None:
+        return ["## Stare", "Job terminat.", f"- Pași reușiți: {done}"]
+    return [
+        "## Stare",
+        "**Raport parțial: jobul s-a oprit.**",
+        f"- Pași reușiți: {done}",
+        f"- Oprit la: {stopped.message}",
+        "- Detalii: `error.log`",
+    ]
+
+
+def _stopping_error(events: Sequence[Event]) -> Event | None:
+    """The error that ended the job, unless something ran successfully after it."""
+    for event in reversed(events):
+        if event.type == "error":
+            return event
+        if event.type in ("task_started", "task_done", "job_started", "job_done"):
+            return None
+    return None
+
+
+def _source_lines(setup: Setup | None) -> list[str]:
+    if setup is None or not setup.sources:
+        return []
+    lines = [f"- Referință audio: {_mode(setup.reference_audio)}", "- Surse:"]
+    for source in setup.sources:
+        state = f" — exclusă: {source.excluded_reason}" if source.excluded_reason else ""
+        lines.append(f"  - {source.id} ({source.kind}): {', '.join(source.clips)}{state}")
+    return lines
+
+
+def _sync_lines(sync: Sync | None) -> list[str]:
+    if sync is None:
+        return []
+    lines = ["## Sincronizare", f"- Metodă: {sync.method or 'nimic de sincronizat'}"]
+    lines += [
+        f"- {key}: {offset} ({sync.clip_methods.get(key, '?')})"
+        for key, offset in sync.offsets.items()
+    ]
+    lines += [f"- Drift {source}: {frames:g} cadre" for source, frames in sync.drift_frames.items()]
+    lines += [f"- Exclus {key}: {reason}" for key, reason in sync.excluded.items()]
+    return [*lines, ""]
 
 
 def _mode(value: str | None) -> str:

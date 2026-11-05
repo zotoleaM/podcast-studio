@@ -27,6 +27,10 @@ class Emit(Protocol):
 
 Ask = Callable[[AgentId, ApprovalRequest], str]
 
+# The report recognizes which step an event belongs to from these messages.
+STEP_STARTED_PREFIX = "Încep: "
+STEP_DONE_PREFIX = "Gata: "
+
 
 @dataclass
 class JobContext:

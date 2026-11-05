@@ -5,7 +5,8 @@ Principle: the pipeline **does not assume** a particular setup. `reception` (Ana
 ## 1. Inventory (`pipeline/setup.py`)
 For each file in the episode folder, with `ffprobe`:
 - type: video / audio; codec, duration, fps (rational), resolution, orientation (rotate/side data), number of audio channels, sample rate
-- **VFR**: `r_frame_rate` ≠ `avg_frame_rate` or irregular timestamps on a sample of frames
+- **VFR**: decided by irregular timestamps on a sample of frames (start and middle of the clip). `r_frame_rate` ≠ `avg_frame_rate` alone doesn't count: the two also differ on regular files, and a false alarm means hours of transcoding 4K for nothing.
+- **Stereo**: the two channels are compared on a sample. Dual mono or a silent side is one sound; clearly different channels trigger a question (§5). With `--yes`, a camera stays one mix and an external file becomes tracks.
 - **timecode** (tag `timecode` from stream/format), `creation_time`, device model (tags `com.apple.quicktime.model`, `make`, etc.)
 
 ### Grouping into sources
@@ -25,7 +26,7 @@ For each file in the episode folder, with `ffprobe`:
 
 `audio_mode` is provisional in `setup`: it is detected from the files (number of tracks/channels), then confirmed from `episode.toml` or through a question (which track belongs to whom) and refined after diarization (`setup_refined.json`, §7).
 
-**Reference audio** (for transcription, sync and the sound in the FCPXML): mixdown from microphones > external recorder > camera (configurable). The chosen sound is the one used in all projects.
+**Reference audio** (for transcription, sync and the sound in the FCPXML): mixdown from microphones > external recorder > camera (configurable). The chosen sound is the one used in all projects. Among cameras: the longest, and one with a real gap between its files counts half, because its timing is uncertain. `HYBRID` with a mixdown warns (`HYBRID_REFERENCE`): whoever has no microphone is heard only as bleed.
 
 ### Video axis → how we choose the shots
 | Mode | When | Strategy |
@@ -40,7 +41,7 @@ What each camera shows (wide / one person / two), and therefore `video_mode`, co
 The same principle applies to `SINGLE`, which also depends on the number of speakers: it is provisional from the files (one camera), confirmed from `episode.toml` or through a question, and refined after diarization.
 
 ### Abbreviations for the report and UI
-- **A** = `PER_MIC` (+ any video) · **B** = `MIX` + `DEDICATED`/`PARTIAL` · **C** = `MIX` + `WIDE_ONLY` · **D** = `SINGLE`
+- **A** = `PER_MIC` (+ any video except `SINGLE`) · **B** = `MIX` or `HYBRID` + `DEDICATED`/`PARTIAL` · **C** = `MIX` or `HYBRID` + `WIDE_ONLY` · **D** = `SINGLE` (even with its own microphone)
 
 ## 3. Speaker detection from microphones (`pipeline/mics.py`)
 - RMS on 50 ms windows per track, in dB; per-track noise threshold = 10th percentile.
@@ -49,7 +50,10 @@ The same principle applies to `SINGLE`, which also depends on the number of spea
 - Result: the same format as diarization (`speakers.json`), so the rest of the pipeline doesn't know the difference.
 
 ## 4. Sync
-- Order of preference: **common timecode** (only if all sources have TC and the difference between them is plausible) → **audio** (cross-correlation on each clip against the reference audio) → **manual offset** from `episode.toml`.
+- Order of preference: **common timecode** (only if all sources have TC and the difference between them is plausible) → **audio** (cross-correlation on each clip against the reference audio) → **manual offset** from `episode.toml`. An `offset_seconds` in `episode.toml` overrides the others for its source: it is where the camera starts relative to the start of the reference audio.
+- **Timecode is checked against the sound**: where a clip has audio, a difference over 1 frame means the audio wins, with a warning. Two cameras in "record run" both start near 00:00:00:00, which looks plausible and is false.
+- **Audio matching** has two stages: the envelope of the whole clip finds the rough position, short waveform windows near both ends fix the exact sample. A match needs a clear envelope peak or a strong waveform correlation; otherwise the clip is excluded with a warning rather than placed by a guess.
+- **Timeline**: an offset is the position of the clip's first frame on the reference timeline, whose zero is the start of `audio.wav`. It is negative if the clip started earlier. Separate microphones are first aligned to the longest one, then mixed.
 - **Drift**: the offset is measured at the beginning and at the end of each long clip; difference > 1 frame → warning with the measured value (FCP doesn't correct drift in a multicam; recommendation: cameras on the same sample rate or shorter clips).
 - **VFR**: a CFR copy is made in `work/<job>/media/` (H.264, CRF 18, same nominal fps) and the FCPXML uses that one. It is reported.
 - **Different fps between cameras**: the project uses the fps of the reference camera; FCP conforms the others. Warning if the difference is large (e.g. 25 vs 30).
@@ -67,9 +71,11 @@ The answers are saved in `work/<job>/answers.json` and can be copied into `episo
 |---|---|---|
 | Low confidence on an interval (similar voices, a lot of talking over, unclear faces) | puts WIDE + „verifică” ("check") marker in the FCPXML | % of the episode with low confidence |
 | Camera without audio and without timecode | excludes it, unless you gave `offset_seconds` | which camera and how to fix it |
-| Camera that stops earlier / gap between files | doesn't cut on an angle without image at that moment | the intervals without coverage |
+| Camera that stops earlier / gap between files | doesn't cut on an angle without image at that moment | the intervals without coverage (all gaps from 0.5 s are in `sync.json`; a warning from 2 s, or from 30 s at the start, since cameras never start together) |
+| A clip whose sound doesn't match the reference | excludes it (`sync.json`), `setup.json` and the modes stay as they were | which clip and how to fix it |
 | Faces not visible (from behind, profile, low light) | disables vision for that camera | the camera and the reason |
-| `WIDE_ONLY` on a 1080p source | virtual crop allowed only up to `vision.max_upscale` (default 1.2×) | recommends 4K for crop |
+| `WIDE_ONLY` or `PARTIAL` on a wide under 4K | virtual crop allowed only up to `vision.max_upscale` (default 1.2×) | recommends 4K for crop |
+| `WIDE_ONLY` or `PARTIAL` without the vision extra | no virtual angles | says to install it |
 | > `diarize.max_reliable_speakers` (default 4) speakers on `MIX` | continues, but with reduced confidence | recommends separate microphones |
 | VFR | CFR copy | which files and how much space they take |
 | Drift over 1 frame | continues | the drift value per camera |
@@ -93,8 +99,17 @@ The answers are saved in `work/<job>/answers.json` and can be copied into `episo
 ```
 `sync.json`:
 ```json
-{"method": "audio", "offsets": {"cam_a/cam_a.mp4": "1234/30000s"}, "drift_frames": {"cam_a": 0}}
+{
+  "method": "audio",
+  "offsets": {"cam_wide/C0001.MP4": "0s", "cam_a/cam_a.mp4": "1234/8000s"},
+  "clip_methods": {"cam_wide/C0001.MP4": "reference", "cam_a/cam_a.mp4": "audio"},
+  "drift_frames": {"cam_wide": 0, "cam_a": 0},
+  "excluded": {},
+  "coverage_gaps": {"cam_a": [{"start": "60s", "end": "63s"}]},
+  "cfr_copies": {}
+}
 ```
+`method` is the one used by the clips that were really synced (`audio`, then `timecode`, then `manual`), or `null` if there was nothing to sync; `clip_methods` has each clip's own. Offsets are exact measurements in samples, not frame-aligned: the FCPXML step snaps them. Per-file details (duration, channels, audio lead) are in `inventory.json`.
 `diarize` writes the refined modes in `setup_refined.json`, and `JobContext` applies them over `setup.json`. `setup.json` is not rewritten, so the steps before `diarize` don't become stale.
 Pydantic model in `models.py`; every step checks `capabilities` before attempting something.
 

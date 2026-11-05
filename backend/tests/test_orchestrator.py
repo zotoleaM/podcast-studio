@@ -10,10 +10,10 @@ from studio.approvals import Approvals, ApprovalUnavailable
 from studio.config import EpisodeConfig, StudioConfig
 from studio.events import EventBus, read_events
 from studio.fsutil import atomic_write_text, write_model
-from studio.models import AgentId, Capabilities, Event, Setup, SetupRefined
+from studio.models import AgentId, Capabilities, Event, Inventory, Setup, SetupRefined
 from studio.orchestrator import JobFailed, run_job, run_single_step
 from studio.pipeline.base import JobContext, Step
-from studio.pipeline.dummy import dummy_steps
+from studio.pipeline.dummy import pipeline_steps
 
 
 class FakeStep(Step):
@@ -112,7 +112,11 @@ def test_steps_run_in_order(ctx: JobContext) -> None:
 def test_handoff_goes_to_the_next_agent_with_the_artifact(ctx: JobContext) -> None:
     run_job(ctx, [FakeStep("a", "reception"), FakeStep("b", "editor")])
     handoff = next(e for e in events_of(ctx) if e.type == "handoff")
-    assert (handoff.agent, handoff.handoff_to, handoff.artifact) == ("reception", "editor", "a.json")
+    assert (handoff.agent, handoff.handoff_to, handoff.artifact) == (
+        "reception",
+        "editor",
+        "a.json",
+    )
 
 
 def test_task_done_comes_before_handoff(ctx: JobContext) -> None:
@@ -284,15 +288,15 @@ def test_single_step_with_an_unknown_name_lists_the_valid_ones(ctx: JobContext) 
         run_single_step(ctx, [FakeStep("a"), FakeStep("b")], "zzz")
 
 
-# --- the dummy pipeline ---
+# --- the whole pipeline, on an empty folder ---
 
 
 def dummy_by_name() -> dict[str, Step]:
-    return {step.name: step for step in dummy_steps()}
+    return {step.name: step for step in pipeline_steps()}
 
 
 def test_dummy_pipeline_follows_the_flow_from_the_spec() -> None:
-    assert [step.name for step in dummy_steps()] == [
+    assert [step.name for step in pipeline_steps()] == [
         "setup",
         "ingest",
         "transcribe",
@@ -312,7 +316,7 @@ def test_dummy_pipeline_follows_the_flow_from_the_spec() -> None:
 
 def test_every_dummy_step_input_is_produced_by_an_earlier_always_on_step() -> None:
     available: set[str] = set()
-    for step in dummy_steps():
+    for step in pipeline_steps():
         assert set(step.requires) <= available, step.name
         if step.name != "vision":
             available |= set(step.produces)
@@ -320,8 +324,10 @@ def test_every_dummy_step_input_is_produced_by_an_earlier_always_on_step() -> No
 
 @pytest.mark.parametrize(
     "flags",
-    [dict(zip(Capabilities.model_fields, values)) for values in
-     itertools.product([False, True], repeat=len(Capabilities.model_fields))],
+    [
+        dict(zip(Capabilities.model_fields, values))
+        for values in itertools.product([False, True], repeat=len(Capabilities.model_fields))
+    ],
     ids=lambda flags: "+".join(k for k, v in flags.items() if v) or "none",
 )
 def test_only_vision_depends_on_capabilities(flags: dict[str, bool]) -> None:
@@ -336,18 +342,18 @@ def test_before_setup_exists_only_vision_is_off() -> None:
     assert enabled == set(dummy_by_name()) - {"vision"}
 
 
-def test_dummy_setup_claims_nothing_and_warns(ctx: JobContext) -> None:
-    run_job(ctx, dummy_steps())
+def test_empty_folder_claims_nothing_and_warns(ctx: JobContext) -> None:
+    run_job(ctx, pipeline_steps())
     setup = Setup.model_validate_json((ctx.work_dir / "setup.json").read_text(encoding="utf-8"))
     assert (setup.audio_mode, setup.video_mode, setup.label) == (None, None, None)
     assert setup.sources == []
-    assert [w.code for w in setup.warnings] == ["DUMMY_SETUP"]
+    assert [w.code for w in setup.warnings] == ["NO_MEDIA"]
     warnings = [e for e in events_of(ctx) if e.type == "warning"]
     assert [e.agent for e in warnings] == ["reception"]
 
 
 def test_dummy_vision_is_skipped_with_a_log(ctx: JobContext) -> None:
-    run_job(ctx, dummy_steps())
+    run_job(ctx, pipeline_steps())
     assert not (ctx.work_dir / "dummy" / "vision.json").exists()
     vision_starts = [e for e in events_of(ctx) if e.type == "task_started" and e.agent == "vision"]
     assert vision_starts == []
@@ -355,14 +361,15 @@ def test_dummy_vision_is_skipped_with_a_log(ctx: JobContext) -> None:
 
 
 def test_dummy_vision_runs_when_the_capability_is_on(ctx: JobContext) -> None:
+    write_model(ctx.work_dir / "inventory.json", Inventory())
     write_model(ctx.work_dir / "setup.json", Setup(capabilities=Capabilities(vision=True)))
-    run_job(ctx, dummy_steps())
-    # dummy setup reruns only with --force, so the capability written above is still in effect
+    run_job(ctx, pipeline_steps())
+    # setup reruns only with --force, so the capability written above is still in effect
     assert (ctx.work_dir / "dummy" / "vision.json").exists()
 
 
 def test_dummy_shorts_approval_asks_through_approvals(ctx: JobContext) -> None:
-    run_job(ctx, dummy_steps())
+    run_job(ctx, pipeline_steps())
     types = types_of(ctx)
     assert types.count("approval_requested") == 1
     assert types.count("approval_resolved") == 1
@@ -376,20 +383,19 @@ def test_without_terminal_or_yes_the_job_stops_at_the_question(
 ) -> None:
     ctx = make_ctx(yes=False)
     with pytest.raises(JobFailed, match="--yes") as failure:
-        run_job(ctx, dummy_steps())
+        run_job(ctx, pipeline_steps())
     assert isinstance(failure.value.__cause__, ApprovalUnavailable)
-    assert not (ctx.work_dir / "out" / "report.md").exists()
     assert types_of(ctx)[-1] == "error"
     assert "approval_requested" not in types_of(ctx)
 
 
 def test_every_dummy_step_follows_the_event_contract(ctx: JobContext) -> None:
-    run_job(ctx, dummy_steps())
+    run_job(ctx, pipeline_steps())
     events = events_of(ctx)
     assert events[0].type == "job_started"
     assert events[-1].type == "job_done"
     assert [e.seq for e in events] == list(range(len(events)))
-    for step in dummy_steps():
+    for step in pipeline_steps():
         if step.name == "vision":
             continue
         own = [e.type for e in events if e.agent == step.agent]
@@ -400,10 +406,10 @@ def test_every_dummy_step_follows_the_event_contract(ctx: JobContext) -> None:
 def test_a_second_run_of_the_dummy_pipeline_skips_everything(
     make_ctx: Callable[..., JobContext],
 ) -> None:
-    run_job(make_ctx(), dummy_steps())
+    run_job(make_ctx(), pipeline_steps())
     ctx = make_ctx()
     count_before = len(events_of(ctx))
-    run_job(ctx, dummy_steps())
+    run_job(ctx, pipeline_steps())
     new = [e.type for e in events_of(ctx)[count_before:]]
     assert "task_started" not in new
     assert "approval_requested" not in new
@@ -417,3 +423,35 @@ def test_setup_property_applies_the_refined_modes(ctx: JobContext) -> None:
     assert ctx.setup.video_mode == "DEDICATED"
     write_model(ctx.work_dir / "setup_refined.json", SetupRefined(video_mode="SINGLE"))
     assert (ctx.setup.audio_mode, ctx.setup.video_mode) == ("MIX", "SINGLE")
+
+
+# --- the partial report ---
+
+
+def failing_step(name: str) -> FakeStep:
+    return FakeStep(name, "editor", fail_with=RuntimeError("s-a stricat"))
+
+
+def test_a_failed_job_writes_a_partial_report(ctx: JobContext) -> None:
+    steps = [FakeStep("a", "reception"), failing_step("b"), FakeStep("c", "editor")]
+    with pytest.raises(JobFailed):
+        run_job(ctx, steps)
+    report = (ctx.work_dir / "out" / "report.md").read_text(encoding="utf-8")
+    assert "Raport parțial" in report
+    assert "Pași reușiți: a" in report
+    assert "Oprit la: b:" in report
+    assert "error.log" in report
+
+
+def test_a_failed_single_step_writes_a_partial_report(ctx: JobContext) -> None:
+    with pytest.raises(JobFailed):
+        run_single_step(ctx, [failing_step("b")], "b")
+    assert "Raport parțial" in (ctx.work_dir / "out" / "report.md").read_text(encoding="utf-8")
+
+
+def test_a_broken_report_does_not_hide_the_original_error(ctx: JobContext) -> None:
+    (ctx.work_dir / "sync.json").write_text("not json", encoding="utf-8")
+    with pytest.raises(JobFailed, match="b:"):
+        run_job(ctx, [failing_step("b")])
+    log = (ctx.work_dir / "error.log").read_text(encoding="utf-8")
+    assert "raport parțial" in log

@@ -24,5 +24,6 @@ name = "Invitat"                  # ("Guest")
 # [sources.cam_a]
 # files = ["cam_a.mp4"]
 # role = "single"
-# offset_seconds = 2.35                # only for a camera without audio and without timecode
+# offset_seconds = 2.35                # where this camera starts relative to the reference audio;
+                                       # for a camera without audio and without timecode
 # crop_x = 0.0                         # manual framing for shorts, if you don't use vision

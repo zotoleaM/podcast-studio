@@ -113,7 +113,7 @@ def test_run_writes_the_report_with_the_yes_decision_and_the_warning(
 ) -> None:
     runner.invoke(app, ["run", str(make_folder(tmp_path)), "--job", "test", "--yes"])
     report = (root / "work" / "test" / "out" / "report.md").read_text(encoding="utf-8")
-    assert "setup-ul nu e detectat" in report
+    assert "N-am găsit niciun fișier media" in report
     assert "--yes" in report
     assert "Opțiunea A" in report
 
@@ -141,9 +141,7 @@ def test_after_stopping_at_the_question_a_run_with_yes_finishes(
     assert events[-1]["type"] == "job_done"
 
 
-def test_second_run_needs_no_yes_because_the_answer_is_saved(
-    root: Path, tmp_path: Path
-) -> None:
+def test_second_run_needs_no_yes_because_the_answer_is_saved(root: Path, tmp_path: Path) -> None:
     folder = make_folder(tmp_path)
     runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
     (root / "work" / "test" / "dummy" / "shorts_approval.json").unlink()
@@ -208,7 +206,9 @@ def test_custom_work_dir_from_config_is_used(root: Path, tmp_path: Path) -> None
     assert (root / "alt" / "test" / "events.jsonl").exists()
 
 
-def test_force_runs_everything_again(root: Path, tmp_path: Path, read_valid_events: ReadEvents) -> None:
+def test_force_runs_everything_again(
+    root: Path, tmp_path: Path, read_valid_events: ReadEvents
+) -> None:
     folder = make_folder(tmp_path)
     runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
     path = root / "work" / "test" / "events.jsonl"
@@ -232,7 +232,7 @@ def test_step_can_reuse_the_source_of_the_job(root: Path, tmp_path: Path) -> Non
     runner.invoke(app, ["step", "setup", "--job", "ep01", "--source", str(folder)])
     result = runner.invoke(app, ["step", "ingest", "--job", "ep01"])
     assert result.exit_code == 0, result.output
-    assert (root / "work" / "ep01" / "dummy" / "ingest.json").exists()
+    assert (root / "work" / "ep01" / "sync.json").exists()
 
 
 def test_step_of_a_new_job_needs_a_source(root: Path) -> None:

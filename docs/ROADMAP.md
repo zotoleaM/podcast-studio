@@ -15,14 +15,14 @@ Start a milestone in Claude Code with `/milestone <number>`.
 
 ## Milestone 1 — Setup detection + sync (3–5 days)
 Specification: `docs/SETUP_DETECTION.md`.
-- [ ] `fixture-maker`: `tests/fixtures/make_fixtures.py` generates the setup matrix (§8)
-- [ ] inventory with ffprobe: VFR, timecode, channels, device; grouping of split files
-- [ ] classification `audio_mode` × `video_mode`, `capabilities`, warnings; questions when ambiguous; `video_mode` from `episode.toml` or a question (automatic only from milestone 6)
-- [ ] reference audio (mixdown from microphones / recorder / camera)
-- [ ] CFR copies for VFR
-- [ ] sync: timecode → audio (per clip) → manual offset; drift measurement; results only in `sync.json`
+- [x] `fixture-maker`: `tests/fixtures/make_fixtures.py` generates the setup matrix (§8)
+- [x] inventory with ffprobe: VFR, timecode, channels, device; grouping of split files
+- [x] classification `audio_mode` × `video_mode`, `capabilities`, warnings; questions when ambiguous; `video_mode` from `episode.toml` or a question (automatic only from milestone 6)
+- [x] reference audio (mixdown from microphones / recorder / camera)
+- [x] CFR copies for VFR
+- [x] sync: timecode → audio (per clip) → manual offset; drift measurement; results only in `sync.json`
 - [ ] `/setup-check` shows the result on a real episode
-- [ ] on an error, the job writes a partial `report.md`: what worked, where it stopped, the error
+- [x] on an error, the job writes a partial `report.md`: what worked, where it stopped, the error
 **Done when:** the whole matrix passes (offset < 1 frame, correct grouping, correct warnings), and on my real episode `setup.json` correctly describes what I filmed.
 
 ## Milestone 2 — Who is speaking + cuts + main FCPXML (1–2 wks) — the hard part

@@ -5,7 +5,7 @@ model: sonnet
 ---
 
 1. List the files in `samples/$ARGUMENTS/` (don't modify anything there).
-2. Run `cd backend && uv run studio step setup --job $ARGUMENTS --source ../samples/$ARGUMENTS`, then `step ingest` if the first step succeeded.
+2. Run `cd backend && uv run studio step setup --job $ARGUMENTS --source ../samples/$ARGUMENTS`, then `step ingest` if the first step succeeded. If it stops at a question (no terminal here), show me the question from `work/$ARGUMENTS/` and the override that would answer it; use `--yes` only if I agree.
 3. From `work/$ARGUMENTS/setup.json` and `sync.json`, summarize in Romanian:
    - the sources found (cameras, with how many files each; external audio; microphones) and how it grouped them
    - the audio × video mode and the A–D label

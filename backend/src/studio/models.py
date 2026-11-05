@@ -40,6 +40,8 @@ EventType = Literal[
 AudioMode = Literal["PER_MIC", "HYBRID", "MIX"]
 VideoMode = Literal["DEDICATED", "PARTIAL", "WIDE_ONLY", "SINGLE"]
 SyncMethod = Literal["timecode", "audio", "manual"]
+# "reference": the clip is part of the reference audio, so its position comes from building it.
+ClipSyncMethod = Literal["timecode", "audio", "manual", "reference"]
 ApprovalKind = Literal["setup", "mapping", "shorts"]
 # Who picked the answer: me in the terminal, --yes, or a setting in studio.toml.
 AnsweredBy = Literal["terminal", "yes", "config"]
@@ -69,6 +71,43 @@ class Event(StrictModel):
     ts: str
 
 
+class ClipInfo(StrictModel):
+    """One media file in the episode folder, as ffprobe sees it. Times are "N/Ds"."""
+
+    path: str  # relative to the episode folder
+    kind: Literal["video", "audio"]
+    duration: str
+    size_bytes: int = 0
+    codec: str | None = None
+    fps: str | None = None  # the nominal rate, rational
+    width: int | None = None  # after rotation
+    height: int | None = None  # after rotation
+    rotation: int = 0
+    vfr: bool = False
+    has_audio: bool = False
+    channels: int = 0
+    sample_rate: int | None = None
+    audio_lead: str = "0s"  # how long after the first frame the first audio sample comes
+    # None when not analysed: mono files and files with more than two channels need no analysis.
+    independent_channels: bool | None = None
+    timecode: str | None = None
+    creation_time: str | None = None
+    device: str | None = None
+
+    @field_validator("duration")
+    @classmethod
+    def duration_is_rational(cls, duration: str) -> str:
+        parse_time(duration)
+        return duration
+
+
+class Inventory(StrictModel):
+    """inventory.json: every usable media file, plus what was left out and why."""
+
+    clips: list[ClipInfo] = Field(default_factory=list)
+    unreadable: dict[str, str] = Field(default_factory=dict)  # path → error
+
+
 class Source(StrictModel):
     id: str
     kind: Literal["camera", "recorder", "mic"]
@@ -80,6 +119,9 @@ class Source(StrictModel):
     vfr: bool | None = None
     timecode: str | None = None
     shows: list[str] = Field(default_factory=list)
+    # Audio tracks usable as microphones: "mic.wav", or "recorder.wav#1" for a channel (1-based).
+    tracks: list[str] = Field(default_factory=list)
+    excluded_reason: str | None = None  # set when the source can't be used at all
 
 
 class Speaker(StrictModel):
@@ -124,12 +166,28 @@ class SetupRefined(StrictModel):
         return setup.model_copy(update=self.model_dump(exclude_none=True))
 
 
-class Sync(StrictModel):
-    """sync.json: the only place with the offsets. They are rational, as "N/Ds"."""
+class CoverageGap(StrictModel):
+    """An interval of the reference timeline where a source has no image or sound."""
 
-    method: SyncMethod
+    start: str
+    end: str
+
+
+class Sync(StrictModel):
+    """sync.json: the only place with the offsets. They are rational, as "N/Ds".
+
+    Keys are "<source id>/<clip path>". An offset is the position of the clip's start on the
+    reference timeline, whose zero is the start of audio.wav; it is negative when the clip
+    started earlier. `method` is None when there was nothing to sync.
+    """
+
+    method: SyncMethod | None = None
     offsets: dict[str, str] = Field(default_factory=dict)
-    drift_frames: dict[str, float] = Field(default_factory=dict)
+    clip_methods: dict[str, ClipSyncMethod] = Field(default_factory=dict)
+    drift_frames: dict[str, float] = Field(default_factory=dict)  # per source
+    excluded: dict[str, str] = Field(default_factory=dict)  # clip key → reason
+    coverage_gaps: dict[str, list[CoverageGap]] = Field(default_factory=dict)  # per source
+    cfr_copies: dict[str, str] = Field(default_factory=dict)  # clip key → path in work/<job>/
 
     @field_validator("offsets")
     @classmethod

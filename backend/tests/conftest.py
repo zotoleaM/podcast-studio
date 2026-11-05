@@ -1,5 +1,8 @@
 import json
+import shutil
+import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -38,3 +41,41 @@ def read_valid_events() -> Callable[[Path], list[dict]]:
         return events
 
     return read
+
+
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+
+
+@dataclass
+class Scenario:
+    """A generated setup-matrix scenario (see tests/fixtures/make_fixtures.py)."""
+
+    name: str
+    episode: Path  # the folder the pipeline gets: media + episode.toml
+    truth: dict  # ground_truth.json
+    root: Path  # generated/<name>/ (ground_truth.json lives here, outside `episode`)
+
+
+@pytest.fixture(scope="session")
+def make_scenario() -> Callable[[str], Scenario]:
+    """`make_scenario(name) -> Scenario`; generated once into tests/fixtures/generated/ (cached)."""
+    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+        pytest.fail(
+            "ffmpeg/ffprobe not found in PATH: the setup-matrix fixtures need them "
+            "(Ubuntu: sudo apt install ffmpeg; macOS: brew install ffmpeg-full)",
+            pytrace=False,
+        )
+    if str(FIXTURES_DIR) not in sys.path:
+        sys.path.insert(0, str(FIXTURES_DIR))
+    import make_fixtures
+
+    cache: dict[str, Scenario] = {}
+
+    def make(name: str) -> Scenario:
+        if name not in cache:
+            root = make_fixtures.build(name)
+            truth = json.loads((root / "ground_truth.json").read_text(encoding="utf-8"))
+            cache[name] = Scenario(name, root / "episode", truth, root)
+        return cache[name]
+
+    return make
