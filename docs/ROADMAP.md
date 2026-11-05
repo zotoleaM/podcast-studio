@@ -3,12 +3,14 @@
 We work strictly in order. Each milestone ends with: green tests, updated README, commit with a clear message.
 Start a milestone in Claude Code with `/milestone <number>`.
 **First usable version = milestones 0–3.** The rest is added on top, without breaking what works.
+**`report.md` grows with every milestone:** it starts minimal at milestone 0 (warnings and automatic decisions), and each later milestone adds what it now knows (setup mode, % confidence, coverage gaps, recommendations).
 
 ## Milestone 0 — Skeleton (½–1 day)
-- [ ] `backend/` with `uv`, the `studio` package, CLI `studio --help`
-- [ ] `models.py`, `events.py` (JSONL sink), `config.py`, `timeutil.py`, the `Step` class, orchestrator with dummy steps and `enabled()`
-- [ ] `approvals.py` with the terminal and `--yes` modes
-- [ ] test: events comply with `docs/event.schema.json`
+- [x] `backend/` with `uv`, the `studio` package, CLI `studio --help`
+- [x] `models.py`, `events.py` (JSONL sink), `config.py`, `timeutil.py`, the `Step` class, orchestrator with dummy steps and `enabled()`
+- [x] `approvals.py` with the terminal and `--yes` modes
+- [x] minimal `report.md`: warnings and automatic decisions
+- [x] test: events comply with `docs/event.schema.json`
 **Done when:** `uv run studio run <folder> --job test`, with any folder (even an empty one), runs the dummy steps and writes `work/test/events.jsonl`.
 
 ## Milestone 1 — Setup detection + sync (3–5 days)
@@ -20,6 +22,7 @@ Specification: `docs/SETUP_DETECTION.md`.
 - [ ] CFR copies for VFR
 - [ ] sync: timecode → audio (per clip) → manual offset; drift measurement; results only in `sync.json`
 - [ ] `/setup-check` shows the result on a real episode
+- [ ] on an error, the job writes a partial `report.md`: what worked, where it stopped, the error
 **Done when:** the whole matrix passes (offset < 1 frame, correct grouping, correct warnings), and on my real episode `setup.json` correctly describes what I filmed.
 
 ## Milestone 2 — Who is speaking + cuts + main FCPXML (1–2 wks) — the hard part
@@ -61,6 +64,7 @@ Specification: `docs/VISION.md`. Extras `vision` / `vision-mac`.
 - [ ] short face sampling in `setup`: automatic `video_mode` (`docs/SETUP_DETECTION.md` §2)
 - [ ] lip activity, automatic speaker → camera mapping, diarization confirmation + `confidence.json`
 - [ ] approval for uncertain mapping
+- [ ] when vision is really missing: a `warning` that reaches `report.md`, not just a `log`
 - [ ] virtual angles (`WIDE_ONLY`/`PARTIAL`)
 - [ ] crop that follows the face, split screen, punch-in (in `editor(shorts)`, result in `punchins.json`) — in FFmpeg and FCPXML (`reference_transform.fcpxml`)
 **Done when:** an episode filmed with only a wide produces shot changes through crop, and the shorts follow the face without shaking.

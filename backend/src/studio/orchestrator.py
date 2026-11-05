@@ -1,0 +1,94 @@
+"""Runs the steps in order: cache, capabilities and the lifecycle events of each step.
+
+Retry is deferred until a real step needs it (docs/ARCHITECTURE.md).
+"""
+
+import traceback
+from collections.abc import Sequence
+from pathlib import Path
+
+from studio.models import AgentId, Setup
+from studio.pipeline.base import JobContext, Step
+
+
+class JobFailed(Exception):
+    """A step failed; the `error` event has already been emitted."""
+
+
+def run_job(ctx: JobContext, steps: Sequence[Step], *, force: bool = False) -> None:
+    """Run the whole pipeline. Raises JobFailed at the first step that fails."""
+    ctx.emit("manager", "job_started", f"Pornesc jobul {ctx.job_id}")
+    for step in steps:
+        _execute(ctx, step, steps, force=force)
+    ctx.emit("manager", "job_done", f"Jobul {ctx.job_id} e gata")
+
+
+def run_single_step(
+    ctx: JobContext, steps: Sequence[Step], name: str, *, force: bool = False
+) -> None:
+    """Run one step by name, under the same rules as in a full run."""
+    by_name = {step.name: step for step in steps}
+    if name not in by_name:
+        raise KeyError(f"Pas necunoscut: {name}. Pași: {', '.join(by_name)}")
+    _execute(ctx, by_name[name], steps, force=force)
+
+
+def _execute(ctx: JobContext, step: Step, steps: Sequence[Step], *, force: bool) -> None:
+    try:
+        if not step.enabled(ctx.setup):
+            ctx.emit(step.agent, "log", f"Sar peste {step.name}: {step.disabled_reason}")
+            return
+        if not force and _is_up_to_date(ctx, step):
+            ctx.emit(step.agent, "log", f"Sar peste {step.name}: rezultatul e la zi")
+            return
+        missing = _missing(ctx.work_dir, step.requires)
+        if missing:
+            raise FileNotFoundError(f"lipsesc fișierele de intrare: {', '.join(missing)}")
+
+        ctx.emit(step.agent, "task_started", f"Încep: {step.name}")
+        step.run(ctx)
+        missing = _missing(ctx.work_dir, step.produces)
+        if missing:
+            raise FileNotFoundError(f"nu a scris: {', '.join(missing)}")
+
+        artifact = step.produces[0] if step.produces else None
+        ctx.emit(step.agent, "task_done", f"Gata: {step.name}", artifact=artifact)
+        next_agent = _next_agent(ctx.setup, step, steps)
+        if next_agent is not None:
+            ctx.emit(
+                step.agent,
+                "handoff",
+                f"Predau către {next_agent}",
+                handoff_to=next_agent,
+                artifact=artifact,
+            )
+    except Exception as exc:
+        with (ctx.work_dir / "error.log").open("a", encoding="utf-8") as log:
+            log.write(f"--- {step.name}\n{traceback.format_exc()}\n")
+        message = f"{step.name}: {exc}"
+        ctx.emit(step.agent, "error", message)
+        raise JobFailed(message) from exc
+
+
+def _missing(work_dir: Path, relative_paths: Sequence[str]) -> list[str]:
+    return [path for path in relative_paths if not (work_dir / path).exists()]
+
+
+def _is_up_to_date(ctx: JobContext, step: Step) -> bool:
+    """True if every output exists and none is older than any input."""
+    if not step.produces or _missing(ctx.work_dir, step.produces):
+        return False
+    oldest_output = min((ctx.work_dir / path).stat().st_mtime_ns for path in step.produces)
+    inputs = [ctx.work_dir / path for path in step.requires if (ctx.work_dir / path).exists()]
+    if step.reads_source:
+        inputs += [ctx.source, *ctx.source.rglob("*")]
+    return all(path.stat().st_mtime_ns <= oldest_output for path in inputs)
+
+
+def _next_agent(setup: Setup | None, step: Step, steps: Sequence[Step]) -> AgentId | None:
+    """The agent of the next enabled step, unless it is the same agent."""
+    remaining = steps[list(steps).index(step) + 1 :]
+    following = next((s for s in remaining if s.enabled(setup)), None)
+    if following is None or following.agent == step.agent:
+        return None
+    return following.agent

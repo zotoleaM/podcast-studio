@@ -9,7 +9,23 @@ From raw footage it produces:
 
 and shows the whole process as a 3D isometric office where each agent works at its own desk. It also measures itself against my final edits and tunes its rules to my style.
 
-> Status: in development — see [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: in development — see [docs/ROADMAP.md](docs/ROADMAP.md). Milestone 0 is done: the skeleton runs end to end with placeholder steps, so no real editing happens yet.
+
+## What works today
+```bash
+cd backend && uv sync
+uv run studio --help
+uv run studio run <folder> --job test          # any folder, even an empty one
+uv run studio run <folder> --job test --yes    # answer questions automatically
+uv run studio step setup --job test --source <folder>
+uv run studio step ingest --job test           # the job remembers its folder
+uv run pytest -q
+```
+- Each job writes to `work/<job>/`: `events.jsonl`, `setup.json`, `out/report.md`, plus `dummy/<step>.json` placeholders for the steps not built yet.
+- The placeholder setup claims nothing: its modes stay `null` and it warns that no detection ran. Vision is skipped, with a log event explaining why.
+- One placeholder step asks a real question in the terminal. Without a terminal and without `--yes`, the job stops with a clear message instead of deciding for you.
+- Finished steps are skipped on a rerun (`--force` runs them again), and a saved answer isn't asked twice.
+- A job stays bound to its folder: to run on another folder, use another `--job` or delete `work/<job>/`.
 
 ## Quick start
 Ubuntu:

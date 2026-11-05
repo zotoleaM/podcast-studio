@@ -1,0 +1,142 @@
+"""The `studio` command. Commands from later milestones are added with those milestones."""
+
+import re
+from pathlib import Path
+from typing import Annotated, NoReturn
+
+import typer
+
+from studio.approvals import Approvals
+from studio.config import ConfigError, find_root, job_dir, load_config, load_episode
+from studio.events import EventBus
+from studio.fsutil import write_model
+from studio.models import JOB_ID_PATTERN, Event, JobInfo
+from studio.orchestrator import JobFailed, run_job, run_single_step
+from studio.pipeline.base import JobContext
+from studio.pipeline.dummy import dummy_steps
+
+USAGE_ERROR = 2
+JOB_ERROR = 1
+
+app = typer.Typer(
+    help="Agent-based podcast editing studio for Final Cut Pro.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+
+JobOption = Annotated[str, typer.Option("--job", help="Job id; its files go to work/<job>/.")]
+YesOption = Annotated[
+    bool, typer.Option("--yes", help="Answer questions with the highest-confidence option.")
+]
+ForceOption = Annotated[bool, typer.Option("--force", help="Run again even if already up to date.")]
+
+
+@app.command()
+def run(
+    source: Annotated[Path, typer.Argument(help="The episode folder.")],
+    job: JobOption,
+    yes: YesOption = False,
+    force: ForceOption = False,
+) -> None:
+    """Run the whole pipeline on an episode folder."""
+    ctx = _build_context(job, source, yes=yes)
+    steps = dummy_steps()
+    try:
+        run_job(ctx, steps, force=force)
+    except JobFailed as exc:
+        _fail(ctx, exc)
+    typer.echo(f"Evenimente: {ctx.work_dir / 'events.jsonl'}")
+    typer.echo(f"Raport: {ctx.work_dir / 'out' / 'report.md'}")
+
+
+@app.command()
+def step(
+    name: Annotated[str, typer.Argument(help="The step to run.")],
+    job: JobOption,
+    source: Annotated[
+        Path | None,
+        typer.Option("--source", help="The episode folder; optional once the job has one."),
+    ] = None,
+    yes: YesOption = False,
+    force: ForceOption = False,
+) -> None:
+    """Run a single step of a job."""
+    steps = dummy_steps()
+    names = [candidate.name for candidate in steps]
+    if name not in names:
+        _usage_error(f"Pas necunoscut: {name}. Pași: {', '.join(names)}")
+    ctx = _build_context(job, source, yes=yes)
+    try:
+        run_single_step(ctx, steps, name, force=force)
+    except JobFailed as exc:
+        _fail(ctx, exc)
+
+
+def _build_context(job: str, source: Path | None, *, yes: bool) -> JobContext:
+    """Validate everything first, so that a refused command leaves nothing in work/."""
+    if not re.fullmatch(JOB_ID_PATTERN, job):
+        _usage_error(f"--job invalid: {job!r}. Sunt permise litere, cifre, _ și -.")
+    root = find_root()
+    try:
+        config = load_config(root)
+        work_dir = job_dir(config, root, job)
+        resolved = _resolve_source(work_dir, job, source)
+        episode = load_episode(resolved)
+    except ConfigError as exc:
+        typer.echo(f"Configurație invalidă: {exc}", err=True)
+        raise typer.Exit(JOB_ERROR) from exc
+
+    work_dir.mkdir(parents=True, exist_ok=True)
+    write_model(work_dir / "job.json", JobInfo(job_id=job, source=resolved))
+    bus = EventBus.for_file(job, work_dir / "events.jsonl", sinks=[_print_event])
+    approvals = Approvals(work_dir, bus, config, yes=yes, output_fn=typer.echo)
+    return JobContext(
+        job_id=job,
+        work_dir=work_dir,
+        source=resolved,
+        episode=episode,
+        config=config,
+        emit=bus.emit,
+        ask=approvals.ask,
+    )
+
+
+def _resolve_source(work_dir: Path, job: str, source: Path | None) -> Path:
+    """The episode folder, keeping each job bound to one folder.
+
+    Otherwise the cache would serve the results of one folder for another.
+    """
+    info_path = work_dir / "job.json"
+    bound = None
+    if info_path.exists():
+        bound = JobInfo.model_validate_json(info_path.read_text(encoding="utf-8")).source
+    if source is None:
+        if bound is None:
+            _usage_error(f"Jobul {job} nu are încă un folder: folosește --source.")
+        source = bound
+    resolved = source.expanduser().resolve()
+    if not resolved.is_dir():
+        _usage_error(f"Folderul nu există: {resolved}")
+    if bound is not None and resolved != bound:
+        typer.echo(
+            f"Jobul {job} aparține folderului {bound}. Folosește alt --job sau șterge {work_dir}.",
+            err=True,
+        )
+        raise typer.Exit(JOB_ERROR)
+    return resolved
+
+
+def _print_event(event: Event) -> None:
+    # An approval shows up through its prompt and its resolution, not through the request.
+    if event.type not in ("progress", "approval_requested"):
+        typer.echo(f"[{event.agent}] {event.message}")
+
+
+def _fail(ctx: JobContext, exc: JobFailed) -> NoReturn:
+    typer.echo(f"Oprit. Detalii: {ctx.work_dir / 'error.log'}", err=True)
+    raise typer.Exit(JOB_ERROR) from exc
+
+
+def _usage_error(message: str) -> NoReturn:
+    typer.echo(message, err=True)
+    raise typer.Exit(USAGE_ERROR)

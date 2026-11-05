@@ -1,0 +1,314 @@
+"""End to end through the CLI. STUDIO_ROOT keeps everything inside a temporary folder."""
+
+import hashlib
+import os
+import pty
+import select
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from studio.cli import app
+
+runner = CliRunner()
+ReadEvents = Callable[[Path], list[dict]]
+
+
+@pytest.fixture
+def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.setenv("STUDIO_ROOT", str(project))
+    return project
+
+
+def make_folder(base: Path, files: dict[str, bytes] | None = None) -> Path:
+    folder = base / "episode"
+    folder.mkdir()
+    for name, content in (files or {}).items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    return folder
+
+
+def snapshot(folder: Path) -> dict[str, tuple[str, int]]:
+    return {
+        str(path.relative_to(folder)): (
+            hashlib.sha256(path.read_bytes()).hexdigest(),
+            path.stat().st_mtime_ns,
+        )
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+
+
+def test_help_lists_the_commands() -> None:
+    result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0
+    assert "run" in result.output
+    assert "step" in result.output
+
+
+FOLDERS = {
+    "empty": {},
+    "unrelated_files": {"notes.txt": b"nimic", "sub/poza.jpg": b"\xff\xd8"},
+    "fake_media": {"cam_a.mp4": b"not really a video", "mic.wav": b"nope"},
+}
+
+
+@pytest.mark.parametrize("files", FOLDERS.values(), ids=FOLDERS.keys())
+def test_run_works_on_any_folder_and_writes_valid_events(
+    root: Path, tmp_path: Path, files: dict[str, bytes], read_valid_events: ReadEvents
+) -> None:
+    folder = make_folder(tmp_path, files)
+    result = runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
+    assert result.exit_code == 0, result.output
+    events = read_valid_events(root / "work" / "test" / "events.jsonl")
+    assert events[0]["type"] == "job_started"
+    assert events[-1]["type"] == "job_done"
+    assert {e["job_id"] for e in events} == {"test"}
+
+
+@pytest.mark.parametrize("files", FOLDERS.values(), ids=FOLDERS.keys())
+def test_the_source_folder_stays_untouched(
+    root: Path, tmp_path: Path, files: dict[str, bytes]
+) -> None:
+    folder = make_folder(tmp_path, files)
+    before = snapshot(folder)
+    runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
+    assert snapshot(folder) == before
+
+
+def test_work_goes_to_the_root_whatever_the_current_folder(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = make_folder(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
+    assert (root / "work" / "test" / "events.jsonl").exists()
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_relative_source_is_resolved(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_folder(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["run", "episode", "--job", "test", "--yes"])
+    assert result.exit_code == 0, result.output
+    report = (root / "work" / "test" / "out" / "report.md").read_text(encoding="utf-8")
+    assert str(tmp_path / "episode") in report
+
+
+def test_run_writes_the_report_with_the_yes_decision_and_the_warning(
+    root: Path, tmp_path: Path
+) -> None:
+    runner.invoke(app, ["run", str(make_folder(tmp_path)), "--job", "test", "--yes"])
+    report = (root / "work" / "test" / "out" / "report.md").read_text(encoding="utf-8")
+    assert "setup-ul nu e detectat" in report
+    assert "--yes" in report
+    assert "Opțiunea A" in report
+
+
+def test_without_a_terminal_and_without_yes_it_stops_clearly(
+    root: Path, tmp_path: Path, read_valid_events: ReadEvents
+) -> None:
+    result = runner.invoke(app, ["run", str(make_folder(tmp_path)), "--job", "test"])
+    assert result.exit_code == 1
+    assert "--yes" in result.output
+    events = read_valid_events(root / "work" / "test" / "events.jsonl")
+    assert events[-1]["type"] == "error"
+    assert not (root / "work" / "test" / "answers.json").exists()
+
+
+def test_after_stopping_at_the_question_a_run_with_yes_finishes(
+    root: Path, tmp_path: Path, read_valid_events: ReadEvents
+) -> None:
+    folder = make_folder(tmp_path)
+    runner.invoke(app, ["run", str(folder), "--job", "test"])
+    result = runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
+    assert result.exit_code == 0, result.output
+    events = read_valid_events(root / "work" / "test" / "events.jsonl")
+    assert [e["seq"] for e in events] == list(range(len(events)))
+    assert events[-1]["type"] == "job_done"
+
+
+def test_second_run_needs_no_yes_because_the_answer_is_saved(
+    root: Path, tmp_path: Path
+) -> None:
+    folder = make_folder(tmp_path)
+    runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
+    (root / "work" / "test" / "dummy" / "shorts_approval.json").unlink()
+    result = runner.invoke(app, ["run", str(folder), "--job", "test"])
+    assert result.exit_code == 0, result.output
+
+
+def test_missing_folder_is_a_clear_error_and_creates_nothing(root: Path, tmp_path: Path) -> None:
+    result = runner.invoke(app, ["run", str(tmp_path / "nope"), "--job", "test"])
+    assert result.exit_code == 2
+    assert "nu există" in result.output
+    assert not (root / "work").exists()
+
+
+def test_a_file_instead_of_a_folder_is_a_clear_error(root: Path, tmp_path: Path) -> None:
+    file = tmp_path / "video.mp4"
+    file.write_bytes(b"")
+    result = runner.invoke(app, ["run", str(file), "--job", "test"])
+    assert result.exit_code == 2
+    assert "nu există" in result.output
+
+
+@pytest.mark.parametrize("job", ["../evil", "a b", "ă", "a/b", ""])
+def test_invalid_job_id_is_refused_and_creates_nothing(
+    root: Path, tmp_path: Path, job: str
+) -> None:
+    result = runner.invoke(app, ["run", str(make_folder(tmp_path)), "--job", job, "--yes"])
+    assert result.exit_code == 2
+    assert "job" in result.output.lower()
+    assert not (root / "work").exists()
+
+
+def test_a_job_stays_bound_to_its_folder(root: Path, tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    first, second = make_folder(tmp_path / "a"), make_folder(tmp_path / "b")
+    runner.invoke(app, ["run", str(first), "--job", "test", "--yes"])
+    result = runner.invoke(app, ["run", str(second), "--job", "test", "--yes"])
+    assert result.exit_code == 1
+    assert str(first) in result.output
+
+
+def test_bad_config_is_a_clear_error(root: Path, tmp_path: Path) -> None:
+    (root / "config").mkdir()
+    (root / "config" / "studio.toml").write_text("[edit]\nmin_shoot = 1\n", encoding="utf-8")
+    result = runner.invoke(app, ["run", str(make_folder(tmp_path)), "--job", "test", "--yes"])
+    assert result.exit_code == 1
+    assert "studio.toml" in result.output
+
+
+def test_bad_episode_toml_is_a_clear_error(root: Path, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path, {"episode.toml": b'titel = "x"\n'})
+    result = runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
+    assert result.exit_code == 1
+    assert "episode.toml" in result.output
+
+
+def test_custom_work_dir_from_config_is_used(root: Path, tmp_path: Path) -> None:
+    (root / "config").mkdir()
+    (root / "config" / "studio.toml").write_text('[paths]\nwork_dir = "alt"\n', encoding="utf-8")
+    runner.invoke(app, ["run", str(make_folder(tmp_path)), "--job", "test", "--yes"])
+    assert (root / "alt" / "test" / "events.jsonl").exists()
+
+
+def test_force_runs_everything_again(root: Path, tmp_path: Path, read_valid_events: ReadEvents) -> None:
+    folder = make_folder(tmp_path)
+    runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
+    path = root / "work" / "test" / "events.jsonl"
+    started = sum(e["type"] == "task_started" for e in read_valid_events(path))
+    runner.invoke(app, ["run", str(folder), "--job", "test", "--yes", "--force"])
+    assert sum(e["type"] == "task_started" for e in read_valid_events(path)) == 2 * started
+
+
+def test_step_runs_a_single_step(root: Path, tmp_path: Path, read_valid_events: ReadEvents) -> None:
+    folder = make_folder(tmp_path)
+    result = runner.invoke(app, ["step", "setup", "--job", "ep01", "--source", str(folder)])
+    assert result.exit_code == 0, result.output
+    events = read_valid_events(root / "work" / "ep01" / "events.jsonl")
+    assert "job_started" not in [e["type"] for e in events]
+    assert (root / "work" / "ep01" / "setup.json").exists()
+    assert not (root / "work" / "ep01" / "dummy").exists()
+
+
+def test_step_can_reuse_the_source_of_the_job(root: Path, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path)
+    runner.invoke(app, ["step", "setup", "--job", "ep01", "--source", str(folder)])
+    result = runner.invoke(app, ["step", "ingest", "--job", "ep01"])
+    assert result.exit_code == 0, result.output
+    assert (root / "work" / "ep01" / "dummy" / "ingest.json").exists()
+
+
+def test_step_of_a_new_job_needs_a_source(root: Path) -> None:
+    result = runner.invoke(app, ["step", "setup", "--job", "ep01"])
+    assert result.exit_code == 2
+    assert "--source" in result.output
+    assert not (root / "work").exists()
+
+
+def test_step_with_a_missing_input_fails_clearly(root: Path, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path)
+    result = runner.invoke(app, ["step", "ingest", "--job", "ep01", "--source", str(folder)])
+    assert result.exit_code == 1
+    assert "setup.json" in result.output
+
+
+def test_unknown_step_lists_the_valid_ones(root: Path, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path)
+    result = runner.invoke(app, ["step", "zzz", "--job", "ep01", "--source", str(folder)])
+    assert result.exit_code == 2
+    assert "transcribe" in result.output
+    assert not (root / "work").exists()
+
+
+def test_events_are_also_shown_in_the_terminal(root: Path, tmp_path: Path) -> None:
+    result = runner.invoke(app, ["run", str(make_folder(tmp_path)), "--job", "test", "--yes"])
+    assert "Încep: setup" in result.output
+
+
+def test_with_yes_the_terminal_shows_only_the_choice(root: Path, tmp_path: Path) -> None:
+    result = runner.invoke(app, ["run", str(make_folder(tmp_path)), "--job", "test", "--yes"])
+    assert result.output.count("Ales: Opțiunea A") == 1
+    assert "Test de aprobare" not in result.output
+
+
+def read_until(master: int, marker: str | None, timeout: float = 20.0) -> str:
+    """Read from a pty until `marker` appears, or until the process closes it."""
+    output = b""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if marker is not None and marker.encode() in output:
+            return output.decode()
+        if not select.select([master], [], [], 0.2)[0]:
+            continue
+        try:
+            chunk = os.read(master, 4096)
+        except OSError:  # Linux reports a closed pty as EIO, macOS as an empty read
+            chunk = b""
+        if not chunk:
+            return output.decode()
+        output += chunk
+    raise AssertionError(f"Timed out waiting for {marker!r}; got: {output.decode()}")
+
+
+def test_in_a_real_terminal_it_asks_and_saves_the_answer(root: Path, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path)
+    master, slave = pty.openpty()
+    process = subprocess.Popen(
+        [sys.executable, "-c", "from studio.cli import app; app()"]
+        + ["run", str(folder), "--job", "test"],
+        stdin=slave,
+        stdout=slave,
+        stderr=slave,
+        env=os.environ | {"STUDIO_ROOT": str(root)},
+    )
+    os.close(slave)
+    try:
+        before_answer = read_until(master, "Alege 1-2")
+        os.write(master, b"2\n")
+        after_answer = read_until(master, None)
+        assert process.wait(timeout=20) == 0, after_answer
+    finally:
+        process.kill()
+        os.close(master)
+    assert before_answer.count("1. Opțiunea A (implicit)") == 1
+    assert before_answer.count("Test de aprobare") == 1
+    assert "Ales: Opțiunea B" in after_answer
+    answers = (root / "work" / "test" / "answers.json").read_text(encoding="utf-8")
+    assert '"b"' in answers

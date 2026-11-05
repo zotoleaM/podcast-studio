@@ -22,7 +22,8 @@ podcast-studio/
 │   │   ├── models.py            # pydantic models for all JSONs
 │   │   ├── events.py            # Event, emit(), sinks (JSONL, SQLite, WebSocket)
 │   │   ├── approvals.py         # approval requests: terminal / server / --yes
-│   │   ├── orchestrator.py      # step order, cache, capabilities, retry
+│   │   ├── orchestrator.py      # step order, cache, capabilities (retry deferred, see "The Step class")
+│   │   ├── fsutil.py            # atomic writes
 │   │   ├── store.py             # SQLite: jobs, events, approvals, eval, analytics, FTS5
 │   │   ├── server.py            # FastAPI: REST + /ws
 │   │   ├── llm.py               # Anthropic wrapper, JSON validated with pydantic
@@ -69,16 +70,24 @@ class Step(Protocol):
     agent: AgentId
     requires: list[str]  # files in work/<job>/
     produces: list[str]
-    def enabled(self, setup: Setup) -> bool: ...   # e.g. vision only if capabilities.vision
+    reads_source: bool = False   # the files in the episode folder also count as inputs for the cache
+    disabled_reason: str = ""    # goes into the `log` event when enabled() is False
+    # setup is None before the first step has written setup.json
+    def enabled(self, setup: Setup | None) -> bool: ...   # e.g. vision only if capabilities.vision
     def run(self, ctx: JobContext) -> None: ...
 ```
-- `JobContext`: `job_id`, `work_dir`, `episode`, `config`, `setup` (after the first step; `setup.json` with `setup_refined.json` applied over it, once that exists), `emit`, `ask` (approval request).
+- `JobContext`: `job_id`, `work_dir`, `source`, `episode`, `config`, `setup` (after the first step; `setup.json` with `setup_refined.json` applied over it, once that exists), `emit`, `ask` (approval request).
 - The orchestrator skips a step if its outputs are newer than its inputs (or with `--force`), and steps with `enabled() == False` (with a `log` event explaining why).
-- Atomic write: `*.tmp` → `rename`.
+- A step that fails stops the job: `error` event, traceback in `work/<job>/error.log`, non-zero exit code.
+- **Retry is deferred** until a real step needs it: no step can fail transiently yet, and its behavior isn't specified. Until then the orchestrator does not retry.
+- Atomic write: `*.tmp` → `rename` (`fsutil.py`).
 
 ## The files in `work/<job_id>/`
 | File | Written by | Contents |
 |---|---|---|
+| `job.json` | cli | job id and its episode folder; a job stays bound to one folder, so the cache can't serve another folder's results |
+| `events.jsonl` | events | every event of the job, across reruns |
+| `error.log` | orchestrator | tracebacks of failed steps |
 | `setup.json` | setup | sources, modes (`audio_mode` and `SINGLE` provisional until confirmed and refined, `docs/SETUP_DETECTION.md` §2), capabilities, warnings |
 | `setup_refined.json` | diarize | modes refined after diarization, applied over `setup.json` by `JobContext` |
 | `answers.json` | approvals | my answers to questions (reusable in `episode.toml`) |
