@@ -60,7 +60,7 @@ uv run studio run ../samples/ep01 --job ep01
 
 ## CI
 GitHub Actions (`.github/workflows/ci.yml`) runs on Ubuntu with `uv` and Python 3.11, without the `ml` and `vision` extras:
-- `fast`, on every branch: `ruff check` and `pytest -m "not slow and not media"`, without FFmpeg.
+- `fast`, on every branch: `ruff check`, `ruff format --check` and `pytest -m "not slow and not media"`, without FFmpeg.
 - `media`, only on a push to `main` or when started by hand (`workflow_dispatch`): `pytest -m media`, with FFmpeg from apt.
 
 ## Docs

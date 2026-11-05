@@ -405,7 +405,9 @@ class _Ingest:
                 >= (MIN_LEADING_GAP_WARNING if gap[0] == 0 else MIN_OTHER_GAP_WARNING)
             ]
             if worth_saying:
-                text = ", ".join(f"{format_clock(start)}–{format_clock(end)}" for start, end in worth_saying)
+                text = ", ".join(
+                    f"{format_clock(start)}–{format_clock(end)}" for start, end in worth_saying
+                )
                 self._warn(f"{source.id} n-are imagine în: {text}.")
         return result
 
@@ -426,8 +428,6 @@ def _lead(clip: ClipInfo) -> Fraction:
 
 def _clip_fps(clip: ClipInfo) -> Fraction:
     return Fraction(clip.fps) if clip.fps else DEFAULT_TIMELINE_FPS
-
-
 
 
 def _overall_method(methods: dict[str, ClipSyncMethod]) -> SyncMethod | None:
