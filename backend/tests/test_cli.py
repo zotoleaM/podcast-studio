@@ -62,7 +62,15 @@ FOLDERS = {
 }
 
 
-@pytest.mark.parametrize("files", FOLDERS.values(), ids=FOLDERS.keys())
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param(FOLDERS["empty"], id="empty"),
+        pytest.param(FOLDERS["unrelated_files"], id="unrelated_files"),
+        # ffprobe really runs on these; without it the job stops, as it should.
+        pytest.param(FOLDERS["fake_media"], id="fake_media", marks=pytest.mark.media),
+    ],
+)
 def test_run_works_on_any_folder_and_writes_valid_events(
     root: Path, tmp_path: Path, files: dict[str, bytes], read_valid_events: ReadEvents
 ) -> None:
