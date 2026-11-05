@@ -31,7 +31,7 @@ From this milestone, everything related to Final Cut moves to the Mac.
 - [ ] transcription + diarization with WhisperX (CPU int8); check the API of the installed version; cache
 - [ ] `diarize.py` chooses the strategy according to `audio_mode` (including `HYBRID`) and writes the refined modes in `setup_refined.json` (`docs/SETUP_DETECTION.md` §7) — done and tested with a mock; open until the WhisperX adapter exists
 - [x] `edit_rules.plan_cuts` with coverage and confidence, all the cases from `docs/EDIT_RULES.md` §1 — pure functions, called by the `editor(main)` step, which writes `cuts.json`
-- [ ] `fcpxml.py`: multicam (including angles from several files), the main project, compared with `reference_multicam.fcpxml` and `reference_multiclip.fcpxml`; written by `editor(shorts)`, which has no short projects to add yet
+- [ ] `fcpxml.py`: multicam (including angles from several files), the main project, compared with `reference_multicam.fcpxml` and `reference_multiclip.fcpxml`; written by `editor(shorts)`, which has no short projects to add yet. To decide here, with the references: time at the start of the sound before any camera has image stays in `cuts.json` for now, with a `warning` and in `report.md`; whether the project should start at the first image depends on what the FCPXML allows
 - [ ] `paths.media_root_map`: to be tested with an FCPXML generated on Ubuntu and imported into Final Cut on the Mac (`docs/FCPXML.md`)
 - [ ] `fcpxml-reviewer` green
 **Done when:** on a 5 min fragment of my episode (and on at least one different setup, e.g. with microphones), the FCPXML imports without warnings and the cuts follow the speakers.

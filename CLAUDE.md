@@ -21,6 +21,7 @@ On top of the pipeline: an **isometric 3D office** (React Three Fiber) in which 
 
 ## Principles (mandatory)
 - **Don't assume the setup.** Everything adapts to `setup.json` and `capabilities`. When something can't be done: continue with what can be done, emit a `warning`, write it in `report.md`. Don't guess silently and don't stop unnecessarily.
+- **A missing required tool stops the job.** This is not a setup limit: if ffprobe or FFmpeg is missing or won't start, every file would look unreadable, so the job stops with the tool's real error and a partial report instead of finishing on an empty result. A single file they can't read is a limit: continue, with a `warning`.
 - **Ambiguity → question**, through `approvals.py` (terminal / office / `--yes`), not assumption.
 - **Deterministic code where possible, LLM only where judgment is needed:** choosing shorts, texts, chapters, optional subtitle proofreading (without changing the times). Sync, speaker detection, vision, cuts and FCPXML = normal, tested code. The LLM doesn't make frame-by-frame cutting decisions.
 - **The pipeline works without the office** and without the heavy extras (`ml`, `vision`). The CLI is the main product.
