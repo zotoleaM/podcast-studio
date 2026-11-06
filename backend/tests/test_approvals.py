@@ -230,3 +230,18 @@ def test_config_can_decide_automatically_only_for_its_own_kind(
     else:
         with pytest.raises(ApprovalUnavailable):
             approvals.ask("reception", request(kind=kind))
+
+
+def test_without_a_terminal_the_question_and_its_options_are_shown(tmp_path: Path) -> None:
+    shown: list[str] = []
+    approvals = Approvals(
+        tmp_path,
+        EventBus.for_file("ep01", tmp_path / "events.jsonl"),
+        StudioConfig(),
+        output_fn=shown.append,
+        is_tty=lambda: False,
+    )
+    with pytest.raises(ApprovalUnavailable):
+        approvals.ask("reception", request())
+    assert "Camera 2 îl arată pe Mihai? [q1]" in shown
+    assert "  2. Da (implicit)" in shown

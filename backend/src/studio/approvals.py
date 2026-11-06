@@ -64,6 +64,8 @@ class Approvals:
 
         answered_by = self._automatic_answerer(request)
         if answered_by is None and not self.is_tty():
+            # Nothing changes on disk, but whoever reads the output still sees what is being asked.
+            self._show(request)
             raise ApprovalUnavailable(NO_TERMINAL_MESSAGE)
 
         self._save_record(ApprovalRecord(request=request, agent=agent))
@@ -94,12 +96,16 @@ class Approvals:
             return None if self.config.shorts.require_approval else "config"
         return None if self.config.setup.ask_when_ambiguous else "config"
 
-    def _prompt(self, request: ApprovalRequest) -> str:
+    def _show(self, request: ApprovalRequest) -> None:
         best = _best_option(request)
-        self.output_fn(request.question)
+        self.output_fn(f"{request.question} [{request.id}]")
         for number, option in enumerate(request.options, start=1):
             suffix = " (implicit)" if option is best else ""
             self.output_fn(f"  {number}. {option.label}{suffix}")
+
+    def _prompt(self, request: ApprovalRequest) -> str:
+        best = _best_option(request)
+        self._show(request)
         count = len(request.options)
         while True:
             try:
