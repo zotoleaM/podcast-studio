@@ -272,6 +272,18 @@ def test_reference_prefers_a_mixdown_of_microphones_over_everything() -> None:
     assert kinds == {"cam": "camera", "recorder": "recorder", "a": "mic", "b": "mic"}
 
 
+@pytest.mark.parametrize("name", [".DS_Store", "._cam.mp4", ".hidden.mp4", ".Trashes/old.mp4"])
+def test_the_inventory_ignores_hidden_files(tmp_path: Path, name: str) -> None:
+    hidden = tmp_path / name
+    hidden.parent.mkdir(exist_ok=True)
+    hidden.write_bytes(b"not media")
+    with patch.object(media, "probe") as probe:
+        inventory = build_inventory(tmp_path, lambda *_args, **_kwargs: None, "reception")
+    probe.assert_not_called()
+    assert inventory.clips == []
+    assert inventory.unreadable == {}
+
+
 def test_reference_prefers_a_recorder_over_a_camera() -> None:
     setup, _ = detect(
         [video("cam.mp4"), audio("zoom.wav")], EpisodeConfig(speakers=speakers("a", "b"))

@@ -369,3 +369,78 @@ def test_in_a_real_terminal_it_asks_and_saves_the_answer(root: Path, tmp_path: P
     assert "Ales: Opțiunea B" in after_answer
     answers = (root / "work" / "test" / "answers.json").read_text(encoding="utf-8")
     assert '"b"' in answers
+
+
+def link_to_disk(root: Path, name: str, tmp_path: Path) -> Path:
+    """root/<name> -> a folder on the "external disk"; returns that folder."""
+    target = tmp_path / "disk" / name
+    target.mkdir(parents=True)
+    (root / name).symlink_to(target)
+    return target
+
+
+def unplug(tmp_path: Path) -> None:
+    (tmp_path / "disk").rename(tmp_path / "unplugged")
+
+
+def episode_on_disk(root: Path, tmp_path: Path) -> str:
+    footage = link_to_disk(root, "footage", tmp_path)
+    (footage / "ep").mkdir()
+    (footage / "ep" / "notes.txt").write_text("nimic", encoding="utf-8")
+    return str(root / "footage" / "ep")
+
+
+def test_a_job_works_through_links_to_an_external_disk(root: Path, tmp_path: Path) -> None:
+    episode = episode_on_disk(root, tmp_path)
+    work = link_to_disk(root, "work", tmp_path)
+
+    first = runner.invoke(app, ["step", "setup", "--job", "ep", "--source", episode])
+    assert first.exit_code == 0, first.output
+    assert (work / "ep" / "setup.json").is_file()
+
+    # The job remembers its folder, and the cache sees through the links.
+    second = runner.invoke(app, ["step", "setup", "--job", "ep"])
+    assert second.exit_code == 0, second.output
+    assert "rezultatul e la zi" in second.output
+
+
+def test_a_disconnected_work_disk_is_a_clear_message(root: Path, tmp_path: Path) -> None:
+    link_to_disk(root, "work", tmp_path)
+    folder = make_folder(tmp_path)
+    unplug(tmp_path)
+
+    result = runner.invoke(app, ["step", "setup", "--job", "ep", "--source", str(folder)])
+
+    assert result.exit_code == 1
+    assert "Discul extern nu e conectat" in result.output
+    assert str(root / "work") in result.output
+    assert not isinstance(result.exception, OSError)
+
+
+def test_a_disconnected_footage_disk_is_a_clear_message(root: Path, tmp_path: Path) -> None:
+    episode = episode_on_disk(root, tmp_path)
+    unplug(tmp_path)
+
+    result = runner.invoke(app, ["step", "setup", "--job", "ep", "--source", episode])
+
+    assert result.exit_code == 1
+    assert "Discul extern nu e conectat" in result.output
+    assert not (root / "work").exists()
+
+
+def test_a_disk_unplugged_during_a_job_is_a_clear_message(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    episode = episode_on_disk(root, tmp_path)
+    link_to_disk(root, "work", tmp_path)
+
+    def unplug_instead(*_args: object, **_kwargs: object) -> None:
+        unplug(tmp_path)
+        raise FileNotFoundError("gone")
+
+    monkeypatch.setattr("studio.pipeline.setup.build_inventory", unplug_instead)
+    result = runner.invoke(app, ["step", "setup", "--job", "ep", "--source", episode])
+
+    assert result.exit_code == 1
+    assert "Discul extern nu e conectat" in result.output
+    assert not isinstance(result.exception, OSError)

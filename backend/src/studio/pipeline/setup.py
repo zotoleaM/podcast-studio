@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 
 from studio import media
 from studio.config import EpisodeConfig, EpisodeSource, StudioConfig
-from studio.fsutil import write_model
+from studio.fsutil import is_hidden, write_model
 from studio.models import (
     AgentId,
     ApprovalKind,
@@ -665,7 +665,7 @@ def _is_media_file(path: Path, root: Path) -> bool:
     """Hidden files (including macOS's "._*") and camera sidecars like .LRV or .THM don't count."""
     if not path.is_file() or path.suffix.lower() not in MEDIA_SUFFIXES:
         return False
-    return not any(part.startswith(".") for part in path.relative_to(root).parts)
+    return not is_hidden(path, root)
 
 
 def _name_parts(path: str) -> tuple[str, int]:

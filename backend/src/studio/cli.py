@@ -1,6 +1,8 @@
 """The `studio` command. Commands from later milestones are added with those milestones."""
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -9,7 +11,7 @@ import typer
 from studio.approvals import Approvals
 from studio.config import ConfigError, find_root, job_dir, load_config, load_episode
 from studio.events import EventBus
-from studio.fsutil import write_model
+from studio.fsutil import missing_disk, write_model
 from studio.models import JOB_ID_PATTERN, Event, JobInfo
 from studio.orchestrator import JobFailed, run_job, run_single_step
 from studio.pipeline.base import JobContext
@@ -42,7 +44,8 @@ def run(
     ctx = _build_context(job, source, yes=yes)
     steps = pipeline_steps()
     try:
-        run_job(ctx, steps, force=force)
+        with _stop_if_disk_disappears(ctx.work_dir, ctx.source):
+            run_job(ctx, steps, force=force)
     except JobFailed as exc:
         _fail(ctx, exc)
     typer.echo(f"Evenimente: {ctx.work_dir / 'events.jsonl'}")
@@ -67,7 +70,8 @@ def step(
         _usage_error(f"Pas necunoscut: {name}. Pași: {', '.join(names)}")
     ctx = _build_context(job, source, yes=yes)
     try:
-        run_single_step(ctx, steps, name, force=force)
+        with _stop_if_disk_disappears(ctx.work_dir, ctx.source):
+            run_single_step(ctx, steps, name, force=force)
     except JobFailed as exc:
         _fail(ctx, exc)
 
@@ -80,6 +84,9 @@ def _build_context(job: str, source: Path | None, *, yes: bool) -> JobContext:
     try:
         config = load_config(root)
         work_dir = job_dir(config, root, job)
+        _stop_if_disk_missing(work_dir)
+        if source is not None:
+            _stop_if_disk_missing(source)
         resolved = _resolve_source(work_dir, job, source)
         episode = load_episode(resolved)
     except ConfigError as exc:
@@ -114,6 +121,7 @@ def _resolve_source(work_dir: Path, job: str, source: Path | None) -> Path:
         if bound is None:
             _usage_error(f"Jobul {job} nu are încă un folder: folosește --source.")
         source = bound
+        _stop_if_disk_missing(source)
     resolved = source.expanduser().resolve()
     if not resolved.is_dir():
         _usage_error(f"Folderul nu există: {resolved}")
@@ -124,6 +132,27 @@ def _resolve_source(work_dir: Path, job: str, source: Path | None) -> Path:
         )
         raise typer.Exit(JOB_ERROR)
     return resolved
+
+
+def _stop_if_disk_missing(path: Path) -> None:
+    missing = missing_disk(path)
+    if missing is not None:
+        typer.echo(
+            f"Discul extern nu e conectat, lipsește: {missing}. Conectează-l și reia jobul.",
+            err=True,
+        )
+        raise typer.Exit(JOB_ERROR)
+
+
+@contextmanager
+def _stop_if_disk_disappears(*paths: Path) -> Iterator[None]:
+    """A disk unplugged during a job: there is nowhere left to write the report or the error."""
+    try:
+        yield
+    except OSError:
+        for path in paths:
+            _stop_if_disk_missing(path)
+        raise
 
 
 def _print_event(event: Event) -> None:

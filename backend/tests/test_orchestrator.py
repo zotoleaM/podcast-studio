@@ -217,6 +217,35 @@ def test_a_new_file_in_the_source_folder_reruns_a_step_that_reads_it(
     assert step.runs == 2
 
 
+def test_a_deleted_file_in_the_source_folder_reruns_a_step_that_reads_it(
+    ctx: JobContext, source: Path
+) -> None:
+    (source / "cam_a.mp4").write_bytes(b"")
+    step = FakeStep("a", reads_source=True)
+    run_job(ctx, [step])
+    (source / "cam_a.mp4").unlink()
+    run_job(ctx, [step])
+    assert step.runs == 2
+
+
+@pytest.mark.parametrize("name", [".DS_Store", "._cam_a.mp4", ".Trashes/old.mp4"])
+def test_a_hidden_file_doesnt_rerun_a_step_that_reads_the_source(
+    ctx: JobContext, source: Path, name: str
+) -> None:
+    (source / "cam_a.mp4").write_bytes(b"")
+    step = FakeStep("a", reads_source=True)
+    run_job(ctx, [step])
+    hidden = source / name
+    hidden.parent.mkdir(exist_ok=True)
+    hidden.write_bytes(b"")
+    set_mtime(source / "cam_a.mp4", 900)
+    set_mtime(ctx.work_dir / "a.json", 1000)
+    set_mtime(hidden, 2000)
+    set_mtime(source, 2000)  # what Finder does to the folder when it rewrites .DS_Store
+    run_job(ctx, [step])
+    assert step.runs == 1
+
+
 def test_a_new_file_in_the_source_folder_is_ignored_by_other_steps(
     ctx: JobContext, source: Path
 ) -> None:

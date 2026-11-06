@@ -7,6 +7,7 @@ import traceback
 from collections.abc import Sequence
 from pathlib import Path
 
+from studio.fsutil import atomic_write_text, visible_files
 from studio.models import AgentId, Setup
 from studio.pipeline.base import STEP_DONE_PREFIX, STEP_STARTED_PREFIX, JobContext, Step
 from studio.pipeline.report import write_report
@@ -51,6 +52,8 @@ def _execute(ctx: JobContext, step: Step, steps: Sequence[Step], *, force: bool)
         missing = _missing(ctx.work_dir, step.produces)
         if missing:
             raise FileNotFoundError(f"nu a scris: {', '.join(missing)}")
+        if step.reads_source:
+            atomic_write_text(_listing_path(ctx, step), _source_listing(ctx))
 
         artifact = step.produces[0] if step.produces else None
         ctx.emit(step.agent, "task_done", f"{STEP_DONE_PREFIX}{step.name}", artifact=artifact)
@@ -92,8 +95,21 @@ def _is_up_to_date(ctx: JobContext, step: Step) -> bool:
     oldest_output = min((ctx.work_dir / path).stat().st_mtime_ns for path in step.produces)
     inputs = [ctx.work_dir / path for path in step.requires if (ctx.work_dir / path).exists()]
     if step.reads_source:
-        inputs += [ctx.source, *ctx.source.rglob("*")]
+        # Not the folder's own mtime: Finder changes it by rewriting .DS_Store. A deleted file is
+        # found through the listing of the previous run.
+        listing = _listing_path(ctx, step)
+        if listing.exists() and listing.read_text(encoding="utf-8") != _source_listing(ctx):
+            return False
+        inputs += visible_files(ctx.source)
     return all(path.stat().st_mtime_ns <= oldest_output for path in inputs)
+
+
+def _listing_path(ctx: JobContext, step: Step) -> Path:
+    return ctx.work_dir / "cache" / f"source_{step.name}.txt"
+
+
+def _source_listing(ctx: JobContext) -> str:
+    return "".join(f"{path.relative_to(ctx.source)}\n" for path in visible_files(ctx.source))
 
 
 def _next_agent(setup: Setup | None, step: Step, steps: Sequence[Step]) -> AgentId | None:

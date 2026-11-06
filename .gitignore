@@ -5,8 +5,8 @@
 config/studio.toml
 
 # data
-samples/
-work/
+samples
+work
 *.mp4
 *.mov
 *.wav
