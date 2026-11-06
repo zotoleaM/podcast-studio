@@ -26,7 +26,18 @@ For each file in the episode folder, with `ffprobe`:
 
 `audio_mode` is provisional in `setup`: it is detected from the files (number of tracks/channels), then confirmed from `episode.toml` or through a question (which track belongs to whom) and refined after diarization (`setup_refined.json`, §7).
 
-**Reference audio** (for transcription, sync and the sound in the FCPXML): mixdown from microphones > external recorder > camera (configurable). The chosen sound is the one used in all projects. Among cameras: the longest, and one with a real gap between its files counts half, because its timing is uncertain. `HYBRID` with a mixdown warns (`HYBRID_REFERENCE`): whoever has no microphone is heard only as bleed.
+**Reference audio** (for transcription, sync and the sound in the FCPXML): mixdown from microphones > external recorder > the best-sounding camera. One sound is used for the whole episode and in all projects, with no change of source along the way. `reference_audio` in `episode.toml` overrides the choice, then `setup.reference_audio` in `studio.toml`. `HYBRID` with a mixdown warns (`HYBRID_REFERENCE`): whoever has no microphone is heard only as bleed.
+
+**Among several cameras** (`pipeline/audio_quality.py`), `setup` decodes each camera's sound and measures it on 50 ms windows; the code is deterministic, the weights and limits are constants there:
+| Measure | How | Worth 0 → 1 | Weight |
+|---|---|---|---|
+| Signal/noise | 95th minus 10th percentile of the level | 10 → 40 dB | 0.35 |
+| Clipping | samples at ≥ 95 % of full scale | 0.5 → 0 % | 0.30 |
+| Balance between speakers | spread (90th minus 10th percentile) of the speech level between seconds, for seconds at least 12 dB above the noise | 20 → 8 dB | 0.35 |
+
+The score is that weighted sum multiplied by **coverage**: the camera's duration against the longest one, where a real gap between its files halves it and several files without a visible gap take 10 % off, because the timing between files is uncertain (`creation_time` marks either the start or the end of a file, so it can hide a few seconds). It multiplies because the sound is used for the whole episode: where a camera wasn't recording there is nothing to hear.
+
+Balance is an estimate, since nobody knows yet who speaks when: a camera next to one speaker shows up as large jumps in level. Top two within `setup.reference_close_margin` (default 0.05) → question (`setup.reference_audio`); with `--yes`, the highest score. A camera that can't be decoded gets a `REFERENCE_UNMEASURED` warning and stays out of the comparison. The scores and the reason are in `setup.json` (`reference_choice`) and in `report.md`.
 
 ### Video axis → how we choose the shots
 | Mode | When | Strategy |

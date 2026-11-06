@@ -171,6 +171,27 @@ class Capabilities(StrictModel):
     split_screen: bool = False
 
 
+class AudioMeasure(StrictModel):
+    """What a source's sound measures. `balance_db` is None if no speech rises above the noise."""
+
+    snr_db: float
+    clipping_percent: float
+    balance_db: float | None
+
+
+class ReferenceScore(AudioMeasure):
+    source: str
+    score: float
+    coverage: float  # of the longest candidate; a real gap between files counts half
+
+
+class ReferenceChoice(StrictModel):
+    """Why `reference_audio` is what it is. `scores` is empty if no measuring was needed."""
+
+    reason: str
+    scores: list[ReferenceScore] = Field(default_factory=list)
+
+
 class Setup(StrictModel):
     """setup.json. The modes stay None until something has actually detected them."""
 
@@ -178,6 +199,7 @@ class Setup(StrictModel):
     video_mode: VideoMode | None = None
     label: str | None = None
     reference_audio: str | None = None
+    reference_choice: ReferenceChoice | None = None
     sources: list[Source] = Field(default_factory=list)
     speakers: list[Speaker] = Field(default_factory=list)
     warnings: list[SetupWarning] = Field(default_factory=list)

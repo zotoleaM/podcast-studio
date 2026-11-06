@@ -30,6 +30,7 @@ class PathsConfig(StrictModel):
 
 class SetupConfig(StrictModel):
     reference_audio: str = "auto"
+    reference_close_margin: float = 0.05
     sync_methods: list[Literal["timecode", "audio", "manual"]] = Field(
         default_factory=lambda: ["timecode", "audio", "manual"]
     )
@@ -189,6 +190,7 @@ class EpisodeSource(StrictModel):
 class EpisodeConfig(StrictModel):
     title: str | None = None
     subtitle_preset: str | None = None
+    reference_audio: str | None = None
     glossary: list[str] = Field(default_factory=list)
     speakers: list[EpisodeSpeaker] = Field(default_factory=list)
     sources: dict[str, EpisodeSource] = Field(default_factory=dict)

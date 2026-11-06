@@ -14,6 +14,8 @@ from studio.models import (
     CutEntry,
     CutsFile,
     Event,
+    ReferenceChoice,
+    ReferenceScore,
     Setup,
     Source,
     SpeakersFile,
@@ -292,3 +294,37 @@ def test_the_report_describes_sources_and_sync() -> None:
     assert "Metodă: audio" in report
     assert "cam_wide/a.mp4: 0s (reference)" in report
     assert "Exclus cam_b/b.mp4: fără sunet" in report
+
+
+def test_the_report_gives_the_reference_scores_and_the_reason() -> None:
+    setup = Setup(
+        reference_audio="cam_a",
+        reference_choice=ReferenceChoice(
+            reason="Cel mai bun scor: 0.90, față de 0.70 (cam_b).",
+            scores=[
+                ReferenceScore(
+                    source="cam_a",
+                    score=0.9,
+                    snr_db=35.5,
+                    clipping_percent=0.01,
+                    balance_db=9.2,
+                    coverage=1.0,
+                ),
+                ReferenceScore(
+                    source="cam_b",
+                    score=0.7,
+                    snr_db=20,
+                    clipping_percent=0,
+                    balance_db=None,
+                    coverage=0.5,
+                ),
+            ],
+        ),
+        sources=[Source(id="cam_a", kind="camera", clips=["a.mp4"])],
+    )
+    report = build_report("ep", Path("/ep"), setup, [], ApprovalsFile())
+    assert "Motiv: Cel mai bun scor: 0.90" in report
+    assert "cam_a: scor 0.90 (semnal/zgomot 35.5 dB" in report
+    assert "diferență între vorbitori 9.2 dB" in report
+    assert "fără vorbire" in report
+    assert "acoperire 50%" in report

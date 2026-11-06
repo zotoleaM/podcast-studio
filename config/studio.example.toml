@@ -7,7 +7,8 @@ media_root_map = {}               # rewrites path prefixes in the FCPXML (docs/F
                                   # { "/home/thinkpad/Desktop/projects/podcast-studio" = "/Users/<user>/Projects/podcast-studio" }
 
 [setup]                           # docs/SETUP_DETECTION.md
-reference_audio = "auto"          # "auto" = microphones > recorder > camera; or the id of a source
+reference_audio = "auto"          # "auto" = microphones > recorder > the best-sounding camera; or the id of a source
+reference_close_margin = 0.05     # camera scores this close are a question, not an automatic choice
 sync_methods = ["timecode", "audio", "manual"]
 sync_sample_rate = 8000
 max_offset_seconds = 300

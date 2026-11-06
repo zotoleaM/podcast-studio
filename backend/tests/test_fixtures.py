@@ -123,7 +123,7 @@ def test_every_contract_scenario_exists() -> None:
         "split_gap", "camera_stops_early", "camera_no_audio", "camera_no_audio_manual",
         "vfr_clip", "cfr_rounded_rates", "big_offset", "drift", "timecode_ok",
         "timecode_wrong", "fps_mismatch", "stereo_dual_mono", "stereo_two_mics",
-        "lowres_wide", "five_speakers", "rotated_phone",
+        "lowres_wide", "five_speakers", "rotated_phone", "reference_choice",
     }  # fmt: skip
     assert expected == set(ALL)
 

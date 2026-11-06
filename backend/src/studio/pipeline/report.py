@@ -18,6 +18,7 @@ from studio.models import (
     CutsFile,
     Event,
     Inventory,
+    ReferenceChoice,
     Setup,
     SpeakersFile,
     Sync,
@@ -161,10 +162,28 @@ def _stopping_error(events: Sequence[Event]) -> Event | None:
 def _source_lines(setup: Setup | None) -> list[str]:
     if setup is None or not setup.sources:
         return []
-    lines = [f"- Referință audio: {_mode(setup.reference_audio)}", "- Surse:"]
+    lines = [
+        f"- Referință audio: {_mode(setup.reference_audio)}",
+        *_reference_lines(setup.reference_choice),
+        "- Surse:",
+    ]
     for source in setup.sources:
         state = f" — exclusă: {source.excluded_reason}" if source.excluded_reason else ""
         lines.append(f"  - {source.id} ({source.kind}): {', '.join(source.clips)}{state}")
+    return lines
+
+
+def _reference_lines(choice: ReferenceChoice | None) -> list[str]:
+    if choice is None:
+        return []
+    lines = [f"  - Motiv: {choice.reason}"]
+    for item in choice.scores:
+        balance = "fără vorbire" if item.balance_db is None else f"{item.balance_db:.1f} dB"
+        lines.append(
+            f"  - {item.source}: scor {item.score:.2f} (semnal/zgomot {item.snr_db:.1f} dB, "
+            f"clipping {item.clipping_percent:.3f}%, diferență între vorbitori {balance}, "
+            f"acoperire {item.coverage:.0%})"
+        )
     return lines
 
 

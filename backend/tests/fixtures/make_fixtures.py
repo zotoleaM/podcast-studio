@@ -52,7 +52,7 @@ except ImportError:  # pragma: no cover - the script also runs with a bare inter
 
 
 # Bump to force every scenario to regenerate (generator logic or truth format changed).
-FIXTURES_VERSION = 3
+FIXTURES_VERSION = 5
 
 SR = 16_000  # audio sample rate of every device
 HERE = Path(__file__).resolve().parent
@@ -79,10 +79,14 @@ Role = Literal["wide", "single", "two-shot"]
 @dataclass
 class Ch:
     """What one audio channel hears: everything ("mix"), one speaker's mic ("mic"), or a camera
-    near a speaker ("near": the speaker at full level, the others at half)."""
+    near a speaker ("near": the speaker at full level, the others at `other_level`). A channel can
+    also be noisier than usual (`noise_db`) or overdriven until it clips (`drive`)."""
 
     kind: Literal["mix", "mic", "near"]
     speaker: str | None = None
+    other_level: float = 0.5
+    noise_db: float | None = None
+    drive: float = 1.0
 
 
 @dataclass
@@ -130,6 +134,7 @@ class ScenarioSpec:
     audio_files: list[AudioFileSpec] = field(default_factory=list)
     needs_answers: bool = False
     manual_offset_camera: str | None = None  # id of a camera whose offset is in episode.toml
+    reference_audio: str | None = None  # reference_audio in episode.toml
     timecode_mode: Literal["none", "ok", "wrong"] = "none"
     stereo_channel_map: dict[str, str] = field(default_factory=dict)  # for the question case
     lengths: tuple[int, int] = (20, 45)  # turn length range, tenths of a second
@@ -244,6 +249,7 @@ def _build_scenarios() -> dict[str, ScenarioSpec]:
                 cam("cam_host", "1.5", "single", ["host"], "host"),
                 cam("cam_guest", "4.0", "single", ["guest"], "guest"),
             ],
+            reference_audio="cam_host",
         )
     )
     specs.append(_two_cams("cam2_recorder_spk2", audio_files=[recorder("0.7")]))
@@ -489,6 +495,24 @@ def _build_scenarios() -> dict[str, ScenarioSpec]:
             ],
         )
     )
+
+    def _sounding(cam_id: str, start: str, channel: Ch) -> CameraSpec:
+        return CameraSpec(cam_id, [ClipSpec(f"{cam_id}.mp4", S(start))], "wide", wide2, [channel])
+
+    specs.append(
+        _spec(
+            "reference_choice",
+            2,
+            [
+                _sounding("cam_noisy", "1.0", Ch("mix", noise_db=-22)),
+                _sounding("cam_clipped", "1.5", Ch("mix", drive=9.0)),
+                _sounding("cam_close", "2.0", Ch("near", "host", other_level=0.08)),
+                _sounding("cam_clean", "2.5", Ch("mix")),
+            ],
+            duration=40,
+            note="only cam_clean has a sound with no defect: it has to become the reference",
+        )
+    )
     return {spec.name: spec for spec in specs}
 
 
@@ -585,7 +609,7 @@ def render_channel(
         if ch.kind == "mic":
             level = 1.0 if speaker == ch.speaker else BLEED
         elif ch.kind == "near":
-            level = 1.0 if speaker == ch.speaker else 0.5
+            level = 1.0 if speaker == ch.speaker else ch.other_level
         else:
             level = 1.0
         level *= rng.uniform(0.85, 1.0)
@@ -594,8 +618,8 @@ def render_channel(
     noise = signal.sosfilt(
         signal.butter(2, 4000, fs=SR, output="sos"), rng.standard_normal(spec.duration)
     )
-    noise *= 10 ** (floor_db / 20) / np.std(noise)
-    return gain * out + noise
+    noise *= 10 ** ((ch.noise_db or floor_db) / 20) / np.std(noise)
+    return ch.drive * gain * out + noise
 
 
 def _to_int16(x: np.ndarray) -> np.ndarray:
@@ -900,7 +924,10 @@ def _fraction_str(value: Fraction) -> str:
 
 
 def _episode_toml(spec: ScenarioSpec, manual_seconds: Fraction | None) -> str:
-    lines = [f'title = "Fixture {spec.name}"', ""]
+    lines = [f'title = "Fixture {spec.name}"']
+    if spec.reference_audio:
+        lines.append(f'reference_audio = "{spec.reference_audio}"')
+    lines.append("")
     mic_of: dict[str, str] = {}
     if not spec.needs_answers:
         for audio in spec.audio_files:

@@ -265,7 +265,8 @@ def test_stereo_with_two_mics_is_asked_about(ingested: Callable[[str], Result]) 
 
 def test_stereo_dual_mono_is_not_asked_about(ingested: Callable[[str], Result]) -> None:
     result = ingested("stereo_dual_mono")
-    assert not (result.work_dir / "answers.json").exists()
+    answers = (result.work_dir / "answers.json").read_text(encoding="utf-8")
+    assert "setup.channels" not in answers
 
 
 @pytest.mark.parametrize(
@@ -304,3 +305,18 @@ def test_without_episode_toml_the_defaults_still_sync(
     shift = offsets[anchor] - parse_time(truth["clips"][anchor]["offset"])
     for clip, offset in offsets.items():
         assert abs(offset - shift - parse_time(truth["clips"][clip]["offset"])) < Fraction(1, 30)
+
+
+def test_the_reference_is_the_camera_with_the_good_sound(
+    ingested: Callable[[str], Result],
+) -> None:
+    result = ingested("reference_choice")
+    assert result.setup.reference_audio == "cam_clean"
+    choice = result.setup.reference_choice
+    assert choice is not None
+    scores = {score.source: score for score in choice.scores}
+    assert set(scores) == {"cam_noisy", "cam_clipped", "cam_close", "cam_clean"}
+    assert scores["cam_noisy"].snr_db < scores["cam_clean"].snr_db - 10
+    assert scores["cam_clipped"].clipping_percent > 0.5
+    assert scores["cam_close"].balance_db > scores["cam_clean"].balance_db + 5
+    assert "apropiate" not in choice.reason

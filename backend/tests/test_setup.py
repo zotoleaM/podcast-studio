@@ -7,11 +7,13 @@ from itertools import product
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from studio import media
 from studio.config import EpisodeConfig, EpisodeSource, EpisodeSpeaker, StudioConfig
-from studio.models import ApprovalRequest, ClipInfo, Inventory, Setup
+from studio.models import ApprovalRequest, AudioMeasure, ClipInfo, Inventory, Setup, Source
+from studio.pipeline.audio_quality import measure_audio, score_reference
 from studio.pipeline.setup import (
     build_inventory,
     classify_audio,
@@ -844,3 +846,227 @@ def test_two_files_with_the_same_stem_get_different_ids() -> None:
     )
     ids = [source.id for source in setup.sources]
     assert len(set(ids)) == 2
+
+
+# --- the sound decides among cameras ---
+
+MEASURES = {
+    "good": AudioMeasure(snr_db=38, clipping_percent=0, balance_db=9),
+    "noisy": AudioMeasure(snr_db=12, clipping_percent=0, balance_db=9),
+    "clipped": AudioMeasure(snr_db=38, clipping_percent=2, balance_db=9),
+    "close": AudioMeasure(snr_db=38, clipping_percent=0, balance_db=22),
+    "also_good": AudioMeasure(snr_db=37, clipping_percent=0, balance_db=9),
+}
+
+
+def detect_by_sound(
+    names: list[str],
+    episode: EpisodeConfig | None = None,
+    answers: dict[str, str] | None = None,
+) -> tuple[Setup, list[ApprovalRequest]]:
+    asked: list[ApprovalRequest] = []
+
+    def ask(request: ApprovalRequest) -> str:
+        asked.append(request)
+        return (answers or {}).get(request.id) or best_answer(request)
+
+    clips = [video(f"{name}.mp4", device=name) for name in names]
+    episode = episode or EpisodeConfig()
+    episode.speakers = speakers("a", "b")
+    episode.sources = {name: EpisodeSource(role="wide") for name in names}
+    setup = detect_setup(
+        Inventory(clips=clips),
+        episode,
+        StudioConfig(),
+        ask,
+        vision_available=False,
+        measure=lambda source: MEASURES[source.id],
+    )
+    return setup, asked
+
+
+@pytest.mark.parametrize("bad", ["noisy", "clipped", "close"])
+def test_the_camera_with_the_better_sound_becomes_the_reference(bad: str) -> None:
+    setup, asked = detect_by_sound([bad, "good"])
+    assert setup.reference_audio == "good"
+    assert asked == []
+    assert setup.reference_choice is not None
+    assert {score.source for score in setup.reference_choice.scores} == {bad, "good"}
+
+
+def test_a_better_sound_beats_a_longer_camera() -> None:
+    clips = [video("noisy.mp4", device="A", duration="700s"), video("good.mp4", device="B")]
+    episode = EpisodeConfig(
+        speakers=speakers("a", "b"),
+        sources={name: EpisodeSource(role="wide") for name in ("noisy", "good")},
+    )
+    setup = detect_setup(
+        Inventory(clips=clips),
+        episode,
+        StudioConfig(),
+        best_answer,
+        vision_available=False,
+        measure=lambda source: MEASURES[source.id],
+    )
+    assert setup.reference_audio == "good"
+
+
+def test_close_scores_are_a_question_and_the_answer_decides() -> None:
+    setup, asked = detect_by_sound(
+        ["good", "also_good"], answers={"setup.reference_audio": "also_good"}
+    )
+    assert [request.id for request in asked] == ["setup.reference_audio"]
+    assert setup.reference_audio == "also_good"
+    assert setup.reference_choice is not None
+    assert "apropiate" in setup.reference_choice.reason
+    assert len(setup.reference_choice.scores) == 2
+
+
+def test_with_yes_close_scores_go_to_the_highest() -> None:
+    setup, _ = detect_by_sound(["also_good", "good"])
+    assert setup.reference_audio == "good"
+
+
+def test_episode_toml_overrides_the_choice_without_measuring() -> None:
+    setup, asked = detect_by_sound(["good", "noisy"], EpisodeConfig(reference_audio="noisy"))
+    assert setup.reference_audio == "noisy"
+    assert asked == []
+    assert setup.reference_choice is not None
+    assert setup.reference_choice.scores == []
+    assert "episode.toml" in setup.reference_choice.reason
+
+
+def test_episode_toml_wins_over_the_config() -> None:
+    config = StudioConfig()
+    config.setup.reference_audio = "cam"
+    episode = EpisodeConfig(speakers=speakers("a", "b"), reference_audio="zoom")
+    setup, _ = detect([video("cam.mp4"), audio("zoom.wav")], episode, config=config)
+    assert setup.reference_audio == "zoom"
+
+
+def test_an_unknown_reference_in_episode_toml_warns_and_goes_automatic() -> None:
+    setup, _ = detect_by_sound(["good", "noisy"], EpisodeConfig(reference_audio="nope"))
+    assert setup.reference_audio == "good"
+    assert "REFERENCE_NOT_FOUND" in codes(setup)
+
+
+def test_a_recorder_still_wins_without_measuring_anything() -> None:
+    def measure(_source: Source) -> AudioMeasure:
+        raise AssertionError("nothing to measure")
+
+    setup = detect_setup(
+        Inventory(clips=[video("cam.mp4"), video("cam2.mp4", device="B"), audio("zoom.wav")]),
+        EpisodeConfig(speakers=speakers("a", "b")),
+        StudioConfig(),
+        best_answer,
+        vision_available=False,
+        measure=measure,
+    )
+    assert setup.reference_audio == "zoom"
+
+
+def test_a_camera_that_cant_be_decoded_warns_and_stays_out() -> None:
+    def measure(source: Source) -> AudioMeasure:
+        if source.id == "broken":
+            raise media.MediaError("nu pot decoda")
+        return MEASURES["noisy"]
+
+    episode = EpisodeConfig(
+        speakers=speakers("a", "b"),
+        sources={name: EpisodeSource(role="wide") for name in ("broken", "noisy")},
+    )
+    setup = detect_setup(
+        Inventory(clips=[video("broken.mp4", device="A"), video("noisy.mp4", device="B")]),
+        episode,
+        StudioConfig(),
+        best_answer,
+        vision_available=False,
+        measure=measure,
+    )
+    assert setup.reference_audio == "noisy"
+    assert "REFERENCE_UNMEASURED" in codes(setup)
+
+
+def test_a_missing_tool_while_measuring_stops_the_job() -> None:
+    def measure(_source: Source) -> AudioMeasure:
+        raise media.MediaToolError("fără ffmpeg")
+
+    with pytest.raises(media.MediaToolError):
+        detect_setup(
+            Inventory(clips=[video("a.mp4", device="A"), video("b.mp4", device="B")]),
+            EpisodeConfig(
+                speakers=speakers("x", "y"),
+                sources={name: EpisodeSource(role="wide") for name in ("a", "b")},
+            ),
+            StudioConfig(),
+            best_answer,
+            vision_available=False,
+            measure=measure,
+        )
+
+
+# --- measuring the sound ---
+
+RATE = 16_000
+
+
+def speech(rng: np.random.Generator, seconds: int, levels: list[float], noise: float) -> np.ndarray:
+    """Alternating voices, 3 s each, with short pauses, over a noise floor."""
+    n = seconds * RATE
+    envelope = np.zeros(n)
+    for turn in range(seconds // 3):
+        start = turn * 3 * RATE
+        envelope[start : start + 2 * RATE + RATE // 2] = levels[turn % len(levels)]
+    return (envelope * rng.standard_normal(n) + noise * rng.standard_normal(n)).astype(np.float32)
+
+
+def test_measures_see_noise_clipping_and_a_camera_next_to_one_speaker() -> None:
+    rng = np.random.default_rng(1)
+    clean = measure_audio(speech(rng, 60, [0.1, 0.09], 0.001))
+    noisy = measure_audio(speech(rng, 60, [0.1, 0.09], 0.05))
+    close = measure_audio(speech(rng, 60, [0.2, 0.012], 0.001))
+    clipped = measure_audio(np.clip(speech(rng, 60, [0.1, 0.09], 0.001) * 12, -1, 1))
+
+    assert clean.snr_db > noisy.snr_db + 15
+    assert clean.clipping_percent < 0.01
+    assert clipped.clipping_percent > 1
+    assert close.balance_db is not None and clean.balance_db is not None
+    assert close.balance_db > clean.balance_db + 15
+
+
+def test_silence_has_no_speech_and_a_low_score() -> None:
+    measured = measure_audio(np.zeros(RATE * 30, dtype=np.float32))
+    assert measured.balance_db is None
+    assert score_reference("mute", measured, 1.0).score < 0.5
+
+
+def test_nothing_to_measure_doesnt_break() -> None:
+    measured = measure_audio(np.zeros(10, dtype=np.float32))
+    assert measured.balance_db is None
+
+
+def test_several_files_count_a_little_against_a_camera_in_the_comparison() -> None:
+    clips = [
+        video("C0001.mp4", device="A", duration="300s", created="2026-01-01T10:00:00Z"),
+        video("C0002.mp4", device="A", duration="300s", created="2026-01-01T10:05:00Z"),
+        video("whole.mp4", device="B"),
+    ]
+    episode = EpisodeConfig(
+        speakers=speakers("a", "b"),
+        sources={
+            "split": EpisodeSource(files=["C0001.mp4", "C0002.mp4"], role="wide"),
+            "whole": EpisodeSource(files=["whole.mp4"], role="wide"),
+        },
+    )
+    setup = detect_setup(
+        Inventory(clips=clips),
+        episode,
+        StudioConfig(),
+        best_answer,
+        vision_available=False,
+        measure=lambda _source: MEASURES["good"],
+    )
+    assert setup.reference_audio == "whole"
+    assert setup.reference_choice is not None
+    coverage = {score.source: score.coverage for score in setup.reference_choice.scores}
+    assert coverage == {"whole": 1.0, "split": 0.9}

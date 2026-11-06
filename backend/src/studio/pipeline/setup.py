@@ -13,6 +13,8 @@ from fractions import Fraction
 from itertools import pairwise
 from pathlib import Path, PurePosixPath
 
+import numpy as np
+
 from studio import media
 from studio.config import EpisodeConfig, EpisodeSource, StudioConfig
 from studio.fsutil import is_hidden, write_model
@@ -21,10 +23,13 @@ from studio.models import (
     ApprovalKind,
     ApprovalOption,
     ApprovalRequest,
+    AudioMeasure,
     AudioMode,
     Capabilities,
     ClipInfo,
     Inventory,
+    ReferenceChoice,
+    ReferenceScore,
     Setup,
     SetupWarning,
     Source,
@@ -32,6 +37,7 @@ from studio.models import (
     Sync,
     VideoMode,
 )
+from studio.pipeline.audio_quality import MEASURE_RATE, measure_audio, score_reference
 from studio.pipeline.base import JobContext, Step
 from studio.timeutil import parse_time
 
@@ -67,8 +73,12 @@ MAX_SPEAKER_COUNT_OPTION = 4
 FPS_MISMATCH_RATIO = Fraction(1, 100)
 FOUR_K_LONG_SIDE = 3840
 GAPPED_REFERENCE_PENALTY = Fraction(1, 2)
+# A camera stamps either the start or the end of a file, so creation_time can hide a gap of a few
+# seconds between files: a source in several files places its later ones less surely.
+SPLIT_REFERENCE_PENALTY = Fraction(9, 10)
 
 Ask = Callable[[ApprovalRequest], str]
+MeasureAudio = Callable[[Source], AudioMeasure]
 
 
 def classify_audio(speaker_count: int, speakers_with_mic: int) -> AudioMode:
@@ -159,14 +169,18 @@ def detect_setup(
     ask: Ask,
     *,
     vision_available: bool,
+    measure: MeasureAudio | None = None,
 ) -> Setup:
-    """Classify an episode. Whatever can't be done becomes a warning, not a stop."""
+    """Classify an episode. Whatever can't be done becomes a warning, not a stop.
+
+    `measure` listens to a source's sound. Without it, cameras are compared only by duration.
+    """
     if not inventory.clips and inventory.unreadable:
         return Setup(warnings=_unreadable_warnings(inventory))
     if not inventory.clips:
         return Setup(warnings=[_warning("NO_MEDIA", "N-am găsit niciun fișier media în folder.")])
 
-    detection = _Detection(inventory, episode, config, ask, vision_available)
+    detection = _Detection(inventory, episode, config, ask, vision_available, measure)
     return detection.run()
 
 
@@ -177,9 +191,11 @@ class _Detection:
     config: StudioConfig
     ask: Ask
     vision_available: bool
+    measure: MeasureAudio | None = None
     warnings: list[SetupWarning] = field(default_factory=list)
     clips: dict[str, ClipInfo] = field(init=False)
     offsets: dict[str, float] = field(default_factory=dict)
+    reference_choice: ReferenceChoice | None = None
 
     def __post_init__(self) -> None:
         self.clips = {clip.path: clip for clip in self.inventory.clips}
@@ -217,6 +233,7 @@ class _Detection:
             video_mode=video_mode,
             label=mode_label(audio_mode, video_mode),
             reference_audio=reference,
+            reference_choice=self.reference_choice,
             sources=sources,
             speakers=speakers,
             warnings=self.warnings,
@@ -495,9 +512,11 @@ class _Detection:
         with_audio = [
             source for source in sources if source.has_audio and source.excluded_reason is None
         ]
-        wanted = self.config.setup.reference_audio
+        wanted = self.episode.reference_audio or self.config.setup.reference_audio
         if wanted != "auto":
             if wanted == MIXDOWN or any(source.id == wanted for source in with_audio):
+                origin = "episode.toml" if self.episode.reference_audio else "studio.toml"
+                self.reference_choice = ReferenceChoice(reason=f"Aleasă în {origin}.")
                 return wanted
             self._warn("REFERENCE_NOT_FOUND", f"Referința audio {wanted} nu există: aleg automat.")
         if not with_audio:
@@ -510,12 +529,54 @@ class _Detection:
             return mics[0].id
         recorders = [source for source in with_audio if source.kind == "recorder"]
         pool = recorders or with_audio
+        if not recorders and len(pool) > 1 and self.measure is not None:
+            return self._best_sounding(pool, self.measure)
         return max(pool, key=self._reference_rank).id
 
+    def _best_sounding(self, cameras: list[Source], measure: MeasureAudio) -> str:
+        """The camera that sounds best; scores too close to call are a question."""
+        longest = max(self._reference_rank(camera) for camera in cameras)
+        scores: list[ReferenceScore] = []
+        for camera in cameras:
+            try:
+                measured = measure(camera)
+            except media.MediaToolError:
+                raise
+            except media.MediaError as exc:
+                self._warn("REFERENCE_UNMEASURED", f"Nu pot asculta {camera.id}: {exc}")
+                continue
+            coverage = float(self._reference_rank(camera) / longest) if longest else 0.0
+            scores.append(score_reference(camera.id, measured, coverage))
+        if not scores:
+            return max(cameras, key=self._reference_rank).id
+
+        scores.sort(key=lambda item: item.score, reverse=True)
+        best = scores[0]
+        reason = f"Cel mai bun scor: {best.score:.2f}."
+        if len(scores) > 1:
+            second = scores[1]
+            reason = (
+                f"Cel mai bun scor: {best.score:.2f}, față de {second.score:.2f} ({second.source})."
+            )
+            if best.score - second.score <= self.config.setup.reference_close_margin:
+                chosen = self._question(
+                    "setup.reference_audio",
+                    "setup",
+                    "Sunetele camerelor sunt apropiate. Pe care îl folosesc ca referință?",
+                    [(s.source, f"{s.source} (scor {s.score:.2f})", s.score) for s in scores],
+                )
+                reason = f"Scoruri apropiate ({best.score:.2f} și {second.score:.2f}): întrebare."
+                self.reference_choice = ReferenceChoice(reason=reason, scores=scores)
+                return chosen
+        self.reference_choice = ReferenceChoice(reason=reason, scores=scores)
+        return best.source
+
     def _reference_rank(self, source: Source) -> Fraction:
-        """Total duration, with a penalty if its files have a real gap: its timing is uncertain."""
+        """Total duration, with a penalty if its files make its timing uncertain."""
         total = self._total_duration(source)
-        return total * GAPPED_REFERENCE_PENALTY if self._has_real_gap(source) else total
+        if self._has_real_gap(source):
+            return total * GAPPED_REFERENCE_PENALTY
+        return total * SPLIT_REFERENCE_PENALTY if len(source.clips) > 1 else total
 
     def _total_duration(self, source: Source) -> Fraction:
         return sum((parse_time(self.clips[path].duration) for path in source.clips), Fraction(0))
@@ -609,11 +670,24 @@ class SetupStep(Step):
             ctx.config,
             lambda request: ctx.ask(self.agent, request),
             vision_available=vision_backend_installed(),
+            measure=lambda source: self._measure(ctx, inventory, source),
         )
         for warning in setup.warnings:
             ctx.emit(self.agent, "warning", warning.message)
         ctx.emit(self.agent, "log", f"Setup: {_describe(setup)}")
+        if setup.reference_audio and setup.reference_choice:
+            ctx.emit(self.agent, "log", f"Sunet de referință: {setup.reference_audio}")
         write_model(ctx.work_dir / "setup.json", setup)
+
+    def _measure(self, ctx: JobContext, inventory: Inventory, source: Source) -> AudioMeasure:
+        ctx.emit(self.agent, "log", f"Ascult sunetul: {source.id}")
+        with_audio = {clip.path for clip in inventory.clips if clip.has_audio}
+        parts = [
+            media.decode_audio(ctx.source / path, MEASURE_RATE)
+            for path in source.clips
+            if path in with_audio
+        ]
+        return measure_audio(np.concatenate(parts))
 
 
 def build_inventory(source: Path, emit: Callable[..., object], agent: AgentId) -> Inventory:
