@@ -102,7 +102,7 @@ def _is_up_to_date(ctx: JobContext, step: Step) -> bool:
         listing = _listing_path(ctx, step)
         if listing.exists() and listing.read_text(encoding="utf-8") != _source_listing(ctx):
             return False
-        inputs += visible_files(ctx.source)
+        inputs += _source_files(ctx)
     return all(path.stat().st_mtime_ns <= oldest_output for path in inputs)
 
 
@@ -110,8 +110,16 @@ def _listing_path(ctx: JobContext, step: Step) -> Path:
     return ctx.work_dir / "cache" / f"source_{step.name}.txt"
 
 
+def _source_files(ctx: JobContext) -> list[Path]:
+    """What a step reading the source depends on, including settings kept outside the folder."""
+    files = visible_files(ctx.source)
+    if ctx.episode_file is not None and ctx.episode_file.exists() and ctx.episode_file not in files:
+        files.append(ctx.episode_file)
+    return files
+
+
 def _source_listing(ctx: JobContext) -> str:
-    return "".join(f"{path.relative_to(ctx.source)}\n" for path in visible_files(ctx.source))
+    return "".join(f"{path}\n" for path in _source_files(ctx))
 
 
 def _next_agent(setup: Setup | None, step: Step, steps: Sequence[Step]) -> AgentId | None:

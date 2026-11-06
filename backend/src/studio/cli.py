@@ -9,7 +9,15 @@ from typing import Annotated, NoReturn
 import typer
 
 from studio.approvals import Approvals
-from studio.config import ConfigError, find_root, job_dir, load_config, load_episode
+from studio.config import (
+    EPISODE_FILE,
+    ConfigError,
+    episode_file,
+    find_root,
+    job_dir,
+    load_config,
+    load_episode,
+)
 from studio.events import EventBus
 from studio.fsutil import missing_disk, write_model
 from studio.models import JOB_ID_PATTERN, Event, JobInfo
@@ -88,7 +96,7 @@ def _build_context(job: str, source: Path | None, *, yes: bool) -> JobContext:
         if source is not None:
             _stop_if_disk_missing(source)
         resolved = _resolve_source(work_dir, job, source)
-        episode = load_episode(resolved)
+        episode = load_episode(resolved, root)
     except ConfigError as exc:
         typer.echo(f"Configurație invalidă: {exc}", err=True)
         raise typer.Exit(JOB_ERROR) from exc
@@ -97,6 +105,13 @@ def _build_context(job: str, source: Path | None, *, yes: bool) -> JobContext:
     write_model(work_dir / "job.json", JobInfo(job_id=job, source=resolved))
     bus = EventBus.for_file(job, work_dir / "events.jsonl", sinks=[_print_event])
     approvals = Approvals(work_dir, bus, config, yes=yes, output_fn=typer.echo)
+    settings = episode_file(resolved, root)
+    if settings.parent != resolved and (resolved / EPISODE_FILE).exists():
+        bus.emit(
+            "manager",
+            "warning",
+            f"Ignor {EPISODE_FILE} din folder: are prioritate {settings.name}.",
+        )
     return JobContext(
         job_id=job,
         work_dir=work_dir,
@@ -105,6 +120,7 @@ def _build_context(job: str, source: Path | None, *, yes: bool) -> JobContext:
         config=config,
         emit=bus.emit,
         ask=approvals.ask,
+        episode_file=settings,
     )
 
 

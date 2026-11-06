@@ -1,4 +1,4 @@
-"""Configuration: config/studio.toml + samples/<ep>/episode.toml + work/<job>/answers.json.
+"""Configuration: config/studio.toml + episodes/<ep>.toml + work/<job>/answers.json.
 
 Everything is optional. The defaults here are the values in config/studio.example.toml (a test
 keeps the two identical). Unknown keys are errors, so a typo doesn't silently change nothing.
@@ -16,6 +16,8 @@ from studio.models import AnswersFile, StrictModel
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
 ROOT_MARKER = Path("config") / "studio.example.toml"
+EPISODES_DIR = "episodes"
+EPISODE_FILE = "episode.toml"
 
 
 class ConfigError(Exception):
@@ -211,8 +213,21 @@ def load_config(root: Path) -> StudioConfig:
     return _load_toml(root / "config" / "studio.toml", StudioConfig)
 
 
-def load_episode(source: Path) -> EpisodeConfig:
-    return _load_toml(source / "episode.toml", EpisodeConfig)
+def episode_file(source: Path, root: Path | None = None) -> Path:
+    """The file with an episode's settings: episodes/<folder>.toml, or else the folder's own.
+
+    The original footage stays untouched, so the settings can live in the repo. One file wins as a
+    whole: nothing is mixed from the other.
+    """
+    if root is not None:
+        in_repo = root / EPISODES_DIR / f"{source.name}.toml"
+        if in_repo.exists():
+            return in_repo
+    return source / EPISODE_FILE
+
+
+def load_episode(source: Path, root: Path | None = None) -> EpisodeConfig:
+    return _load_toml(episode_file(source, root), EpisodeConfig)
 
 
 def load_answers(work_dir: Path) -> dict[str, str]:

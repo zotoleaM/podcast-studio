@@ -41,6 +41,7 @@ class JobContext:
     config: StudioConfig
     emit: Emit
     ask: Ask
+    episode_file: Path | None = None  # where `episode` came from; it may be outside `source`
 
     @property
     def setup(self) -> Setup | None:

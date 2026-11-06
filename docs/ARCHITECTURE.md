@@ -7,7 +7,7 @@ podcast-studio/
 ├── README.md
 ├── config/
 │   ├── studio.example.toml      # copy to studio.toml
-│   ├── episode.example.toml     # model for samples/<ep>/episode.toml
+│   ├── episode.example.toml     # model for episodes/<ep>.toml
 │   └── analytics_template.csv
 ├── presets/subtitles/           # subtitle styles (*.toml)
 ├── assets/fonts/                # free fonts for ASS (+ CREDITS.md)
@@ -18,7 +18,7 @@ podcast-studio/
 │   ├── pyproject.toml
 │   ├── src/studio/
 │   │   ├── cli.py               # typer: run / step / status / replay / approve / evaluate / tune / analytics / search
-│   │   ├── config.py            # studio.toml + episode.toml + answers.json
+│   │   ├── config.py            # studio.toml + episodes/<ep>.toml + answers.json
 │   │   ├── models.py            # pydantic models for all JSONs
 │   │   ├── events.py            # Event, emit(), sinks (JSONL, SQLite, WebSocket)
 │   │   ├── approvals.py         # approval requests: terminal / server / --yes

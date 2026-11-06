@@ -9,7 +9,7 @@ An episode folder, e.g. `samples/ep01/`, with any combination of:
 - **1, 2, 3+ cameras**, including cameras that split the recording into several files, cameras with different fps, VFR clips from a phone;
 - **audio**: only from a camera, from an external recorder, separate files per speaker, or a multichannel WAV;
 - **1–4 speakers** (more = supported, with reduced confidence);
-- `episode.toml` (optional): title, speaker names, glossary, subtitle preset and any override (grouping, mappings, offsets).
+- `episodes/<ep>.toml` in the repo, or else `episode.toml` in the episode's folder (both optional): title, speaker names, glossary, subtitle preset and any override (grouping, mappings, offsets).
 Detection and limits: `docs/SETUP_DETECTION.md`.
 
 ## Output (in `work/<job_id>/out/`)

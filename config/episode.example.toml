@@ -1,4 +1,5 @@
-# samples/<ep>/episode.toml — EVERYTHING is optional. Without a file, the tool detects the setup on its own
+# episodes/<ep>.toml in the repo, where <ep> is the name of the episode's folder. It wins as a whole over an optional
+# samples/<ep>/episode.toml. EVERYTHING is optional. Without a file, the tool detects the setup on its own
 # and asks you only what it can't decide. Use it for names, glossary and overrides.
 
 title = "Episodul 1"              # ("Episode 1")

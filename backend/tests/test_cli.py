@@ -444,3 +444,44 @@ def test_a_disk_unplugged_during_a_job_is_a_clear_message(
     assert result.exit_code == 1
     assert "Discul extern nu e conectat" in result.output
     assert not isinstance(result.exception, OSError)
+
+
+def test_the_episode_settings_can_live_in_the_repo(root: Path, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path, {"notes.txt": b"nimic"})
+    (root / "episodes").mkdir()
+    settings = root / "episodes" / "episode.toml"
+    settings.write_text('title = "din repo"\n', encoding="utf-8")
+
+    result = runner.invoke(app, ["step", "setup", "--job", "ep", "--source", str(folder)])
+
+    assert result.exit_code == 0, result.output
+    assert "Ignor" not in result.output
+
+
+def test_settings_in_both_places_give_a_warning(root: Path, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path, {"episode.toml": b'title = "din folder"\n'})
+    (root / "episodes").mkdir()
+    (root / "episodes" / "episode.toml").write_text('title = "din repo"\n', encoding="utf-8")
+
+    result = runner.invoke(app, ["step", "setup", "--job", "ep", "--source", str(folder)])
+
+    assert result.exit_code == 0, result.output
+    assert "Ignor episode.toml din folder" in result.output
+
+
+def test_changing_the_settings_in_the_repo_reruns_setup(root: Path, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path, {"notes.txt": b"nimic"})
+    (root / "episodes").mkdir()
+    settings = root / "episodes" / "episode.toml"
+    settings.write_text('title = "unu"\n', encoding="utf-8")
+    command = ["step", "setup", "--job", "ep", "--source", str(folder)]
+    assert runner.invoke(app, command).exit_code == 0
+    assert "rezultatul e la zi" in runner.invoke(app, command).output
+
+    future = time.time() + 5
+    settings.write_text('title = "doi"\n', encoding="utf-8")
+    os.utime(settings, (future, future))
+    assert "rezultatul e la zi" not in runner.invoke(app, command).output
+
+    settings.unlink()
+    assert "rezultatul e la zi" not in runner.invoke(app, command).output

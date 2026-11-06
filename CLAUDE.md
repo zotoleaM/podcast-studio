@@ -77,7 +77,7 @@ cd office && npm run dev                       # the 3D office
 ## Conventions
 - Documentation, code and identifiers are in English; messages in events, in the report and in the office UI stay in Romanian (short). Reply to me in chat in Romanian.
 - Type hints everywhere, pydantic models for any JSON on disk.
-- Config in `config/studio.toml` (see `studio.example.toml`); per episode in `samples/<ep>/episode.toml` — everything optional, auto-detected; secrets only in `.env`.
+- Config in `config/studio.toml` (see `studio.example.toml`); per episode in `episodes/<ep>.toml` (it wins as a whole over an optional `samples/<ep>/episode.toml`, since `samples/` stays untouched) — everything optional, auto-detected; secrets only in `.env`.
 - Don't add new heavy dependencies without asking. Check the real API of the installed library (whisperx, pyannote, mediapipe change their API often) before writing code from memory.
 - Don't delete or modify anything in `samples/` (my original footage).
 

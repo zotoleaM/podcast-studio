@@ -8,6 +8,7 @@ from studio.config import (
     ConfigError,
     EpisodeConfig,
     StudioConfig,
+    episode_file,
     find_root,
     job_dir,
     load_answers,
@@ -114,3 +115,38 @@ def test_missing_answers_are_empty(tmp_path: Path) -> None:
 def test_answers_are_read(tmp_path: Path) -> None:
     (tmp_path / "answers.json").write_text('{"q1": "a"}', encoding="utf-8")
     assert load_answers(tmp_path) == {"q1": "a"}
+
+
+def test_the_episode_file_in_the_repo_wins_as_a_whole(tmp_path: Path) -> None:
+    source = tmp_path / "footage" / "ep01"
+    source.mkdir(parents=True)
+    (source / "episode.toml").write_text('title = "folder"\nglossary = ["x"]\n', encoding="utf-8")
+    (tmp_path / "episodes").mkdir()
+    in_repo = tmp_path / "episodes" / "ep01.toml"
+    in_repo.write_text('title = "repo"\n', encoding="utf-8")
+
+    assert episode_file(source, tmp_path) == in_repo
+    episode = load_episode(source, tmp_path)
+    assert episode.title == "repo"
+    assert episode.glossary == []
+
+
+def test_without_a_file_in_the_repo_the_folder_is_used(tmp_path: Path) -> None:
+    source = tmp_path / "ep01"
+    source.mkdir()
+    (source / "episode.toml").write_text('title = "folder"\n', encoding="utf-8")
+    assert load_episode(source, tmp_path).title == "folder"
+    assert load_episode(source).title == "folder"
+
+
+def test_no_file_anywhere_is_fine(tmp_path: Path) -> None:
+    assert load_episode(tmp_path, tmp_path) == EpisodeConfig()
+
+
+def test_a_broken_file_in_the_repo_is_a_config_error(tmp_path: Path) -> None:
+    source = tmp_path / "ep01"
+    source.mkdir()
+    (tmp_path / "episodes").mkdir()
+    (tmp_path / "episodes" / "ep01.toml").write_text("unknown_key = 1\n", encoding="utf-8")
+    with pytest.raises(ConfigError):
+        load_episode(source, tmp_path)
