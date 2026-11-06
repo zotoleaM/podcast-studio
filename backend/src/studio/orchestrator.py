@@ -33,6 +33,8 @@ def run_single_step(
     if name not in by_name:
         raise KeyError(f"Pas necunoscut: {name}. Pași: {', '.join(by_name)}")
     _execute(ctx, by_name[name], steps, force=force)
+    # Otherwise the report of an earlier stop would still say the job is stopped.
+    write_report(ctx)
 
 
 def _execute(ctx: JobContext, step: Step, steps: Sequence[Step], *, force: bool) -> None:

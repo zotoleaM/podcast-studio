@@ -484,3 +484,14 @@ def test_a_broken_report_does_not_hide_the_original_error(ctx: JobContext) -> No
         run_job(ctx, [failing_step("b")])
     log = (ctx.work_dir / "error.log").read_text(encoding="utf-8")
     assert "raport parțial" in log
+
+
+def test_a_single_step_that_succeeds_replaces_the_partial_report(ctx: JobContext) -> None:
+    with pytest.raises(JobFailed):
+        run_single_step(ctx, [FakeStep("a", fail_with=ValueError("nu"))], "a")
+    report = ctx.work_dir / "out" / "report.md"
+    assert "Raport parțial" in report.read_text(encoding="utf-8")
+
+    run_single_step(ctx, [FakeStep("a")], "a")
+
+    assert "Raport parțial" not in report.read_text(encoding="utf-8")
