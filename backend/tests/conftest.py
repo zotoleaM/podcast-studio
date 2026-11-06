@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -50,6 +51,12 @@ def read_valid_events() -> Callable[[Path], list[dict]]:
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
+REQUIRED_FFMPEG_FILTERS = ("drawtext", "ass")
+FFMPEG_INSTALL_HINT = (
+    "macOS: brew uninstall ffmpeg (if it is installed), brew install ffmpeg-full, "
+    "brew link --force --overwrite ffmpeg-full. Ubuntu: sudo apt install ffmpeg."
+)
+
 
 @dataclass
 class Scenario:
@@ -68,15 +75,50 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker("media")
 
 
+def ffmpeg_build_problem() -> str | None:
+    """Why the FFmpeg in PATH can't run the media tests, or None if it can."""
+    missing_tools = [tool for tool in ("ffmpeg", "ffprobe") if shutil.which(tool) is None]
+    if missing_tools:
+        return f"{' and '.join(missing_tools)} not found in PATH.\n{FFMPEG_INSTALL_HINT}"
+    ffmpeg = shutil.which("ffmpeg")
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-filters"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"{ffmpeg} won't start: {exc}\n{FFMPEG_INSTALL_HINT}"
+    if result.returncode != 0:
+        return f"{ffmpeg} won't start: {result.stderr.strip()}\n{FFMPEG_INSTALL_HINT}"
+    # A filter line is "<flags> <name> <inputs>-><outputs> <description>".
+    rows = (line.split() for line in result.stdout.splitlines())
+    available = {row[1] for row in rows if len(row) > 2 and "->" in row[2]}
+    missing = [name for name in REQUIRED_FFMPEG_FILTERS if name not in available]
+    if missing:
+        return (
+            f"The FFmpeg build at {ffmpeg} has no {' or '.join(missing)} filter, "
+            f"so the media tests can't run on it.\n{FFMPEG_INSTALL_HINT}"
+        )
+    return None
+
+
+def pytest_collection_finish(session: pytest.Session) -> None:
+    """Stop before the first test when a selected media test couldn't run on this FFmpeg."""
+    if session.config.option.collectonly:
+        return
+    if not any(item.get_closest_marker("media") for item in session.items):
+        return
+    problem = ffmpeg_build_problem()
+    if problem:
+        pytest.exit(problem, returncode=1)
+
+
 @pytest.fixture(scope="session")
 def make_scenario() -> Callable[[str], Scenario]:
     """`make_scenario(name) -> Scenario`; generated once into tests/fixtures/generated/ (cached)."""
-    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
-        pytest.fail(
-            "ffmpeg/ffprobe not found in PATH: the setup-matrix fixtures need them "
-            "(Ubuntu: sudo apt install ffmpeg; macOS: brew install ffmpeg-full)",
-            pytrace=False,
-        )
     if str(FIXTURES_DIR) not in sys.path:
         sys.path.insert(0, str(FIXTURES_DIR))
     import make_fixtures

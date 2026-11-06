@@ -43,11 +43,11 @@ source "$HOME/.local/bin/env"
 uv python install 3.11
 ```
 
-Installation on Mac (`ffmpeg-full` because it includes libass; it needs to be added to the PATH):
+Installation on Mac (`ffmpeg-full` because it has the `ass`, `subtitles` and `drawtext` filters; `brew link` makes it the `ffmpeg` in the PATH):
 ```bash
+brew uninstall ffmpeg                      # only if it is installed
 brew install uv ffmpeg-full
-echo 'export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"' >> ~/.zshrc
-source ~/.zshrc
+brew link --force --overwrite ffmpeg-full
 uv python install 3.11
 ```
 

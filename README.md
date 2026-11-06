@@ -23,6 +23,7 @@ uv run studio step diarize --job test
 uv run pytest -q -m "not slow and not media"  # a few seconds, without FFmpeg
 uv run pytest -q                               # the first run generates the synthetic matrix (about 90 s)
 ```
+- When the selected tests include media ones, the run stops before the first test if `ffmpeg`/`ffprobe` are missing or the FFmpeg build has no `drawtext` or `ass` filter, and says how to install the right build.
 - `setup` probes every media file and works out the sources (split files included), the audio × video mode, the capabilities and the limits: `inventory.json`, `setup.json`. What it can't tell, it asks; `episode.toml` can answer in advance.
 - `ingest` makes CFR copies of VFR clips, writes the reference audio and syncs each clip by timecode, sound or manual offset, measuring drift and coverage gaps: `media/`, `audio.wav`, `sync.json`.
 - `diarize` finds out who speaks from separate microphones, filtering the voice that leaks between them: `speakers.json`, `confidence.json`, `setup_refined.json`. Diarization of a shared sound is ready to plug in but has no model yet, so an episode with a single mix gets a warning and no turns.
@@ -46,11 +47,11 @@ cd backend && uv sync --extra ml --extra vision
 uv run studio run ../samples/ep01 --job ep01
 ```
 
-Mac (`ffmpeg-full` because it includes libass; it needs to be added to the PATH):
+Mac (`ffmpeg-full` because it has the `ass`, `subtitles` and `drawtext` filters; `brew link` makes it the `ffmpeg` in the PATH):
 ```bash
+brew uninstall ffmpeg                      # only if it is installed
 brew install uv ffmpeg-full
-echo 'export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"' >> ~/.zshrc
-source ~/.zshrc
+brew link --force --overwrite ffmpeg-full
 uv python install 3.11
 cp .env.example .env                       # ANTHROPIC_API_KEY, HF_TOKEN
 cp config/studio.example.toml config/studio.toml

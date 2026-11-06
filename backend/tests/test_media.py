@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import ffmpeg_build_problem
 
 from studio import media
 from studio.media import MediaError, MediaToolError
@@ -22,6 +23,65 @@ def fake_tool(folder: Path, name: str, script: str) -> None:
     path = folder / name
     path.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
     path.chmod(0o755)
+
+
+FILTERS_HEADER = "Filters:\n  T.. = Timeline support\n ------\n"
+
+
+def fake_ffmpeg_build(folder: Path, filters: str) -> None:
+    fake_tool(folder, "ffprobe", "exit 0")
+    fake_tool(folder, "ffmpeg", f"/bin/cat <<'END'\n{FILTERS_HEADER}{filters}\nEND")
+
+
+def test_a_full_ffmpeg_build_is_accepted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_ffmpeg_build(
+        tmp_path,
+        " .. ass               V->V       Render ASS subtitles.\n"
+        " T. drawtext          V->V       Draw text.",
+    )
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert ffmpeg_build_problem() is None
+
+
+def test_a_build_without_the_filters_names_them_and_the_fix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The words appear in another filter's description: only the name column counts.
+    fake_ffmpeg_build(tmp_path, " .. scale             V->V       Not drawtext, not ass.")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    problem = ffmpeg_build_problem()
+    assert problem is not None
+    assert "drawtext or ass filter" in problem
+    assert "brew link --force --overwrite ffmpeg-full" in problem
+
+
+def test_a_build_missing_one_filter_names_only_that_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_ffmpeg_build(tmp_path, " T. drawtext          V->V       Draw text.")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    problem = ffmpeg_build_problem()
+    assert problem is not None
+    assert "has no ass filter" in problem
+
+
+def test_a_missing_ffprobe_is_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_tool(tmp_path, "ffmpeg", "exit 0")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    problem = ffmpeg_build_problem()
+    assert problem is not None
+    assert problem.startswith("ffprobe not found")
+
+
+def test_an_ffmpeg_that_wont_start_shows_its_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_tool(tmp_path, "ffprobe", "exit 0")
+    fake_tool(tmp_path, "ffmpeg", "echo 'Library not loaded: libass' >&2\nexit 134")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    problem = ffmpeg_build_problem()
+    assert problem is not None
+    assert "Library not loaded: libass" in problem
 
 
 def test_a_missing_tool_is_a_tool_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
