@@ -33,7 +33,7 @@
 {"seq":32,"job_id":"demo-ep12","agent":"diarizer","type":"progress","message":"Diarizare 100%","progress":1,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:01:17.000Z"}
 {"seq":33,"job_id":"demo-ep12","agent":"diarizer","type":"warning","message":"Voci suprapuse în 3% din episod","progress":null,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:01:18.000Z"}
 {"seq":34,"job_id":"demo-ep12","agent":"diarizer","type":"task_done","message":"2 vorbitori găsiți","progress":null,"handoff_to":null,"artifact":"speakers.json","approval_id":null,"ts":"2026-11-05T19:01:19.000Z"}
-{"seq":35,"job_id":"demo-ep12","agent":"diarizer","type":"handoff","message":"Cristi, vezi fețele","progress":null,"handoff_to":"vision","artifact":"speakers.json","approval_id":null,"ts":"2026-11-05T19:01:20.000Z"}
+{"seq":35,"job_id":"demo-ep12","agent":"diarizer","type":"handoff","message":"Trec la fețe","progress":null,"handoff_to":"vision","artifact":"speakers.json","approval_id":null,"ts":"2026-11-05T19:01:20.000Z"}
 {"seq":36,"job_id":"demo-ep12","agent":"vision","type":"task_started","message":"Caut fețele pe fiecare cameră","progress":null,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:01:24.000Z"}
 {"seq":37,"job_id":"demo-ep12","agent":"vision","type":"progress","message":"Analizez camera 1 din 3","progress":0.33,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:01:27.000Z"}
 {"seq":38,"job_id":"demo-ep12","agent":"vision","type":"progress","message":"Analizez camera 2 din 3","progress":0.67,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:01:30.000Z"}
@@ -45,7 +45,7 @@
 {"seq":44,"job_id":"demo-ep12","agent":"vision","type":"progress","message":"Urmăresc fețele 66%","progress":0.67,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:01:51.000Z"}
 {"seq":45,"job_id":"demo-ep12","agent":"vision","type":"progress","message":"Urmăresc fețele 99%","progress":1,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:01:53.000Z"}
 {"seq":46,"job_id":"demo-ep12","agent":"vision","type":"task_done","message":"Mapare cu încredere 94%","progress":null,"handoff_to":null,"artifact":"vision.json","approval_id":null,"ts":"2026-11-05T19:01:54.000Z"}
-{"seq":47,"job_id":"demo-ep12","agent":"vision","type":"handoff","message":"Sorina, poți începe","progress":null,"handoff_to":"captioner","artifact":"vision.json","approval_id":null,"ts":"2026-11-05T19:01:55.000Z"}
+{"seq":47,"job_id":"demo-ep12","agent":"vision","type":"handoff","message":"Ioana, poți face subtitrările","progress":null,"handoff_to":"captioner","artifact":"vision.json","approval_id":null,"ts":"2026-11-05T19:01:55.000Z"}
 {"seq":48,"job_id":"demo-ep12","agent":"captioner","type":"task_started","message":"Fac subtitrările","progress":null,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:01:59.000Z"}
 {"seq":49,"job_id":"demo-ep12","agent":"captioner","type":"progress","message":"Segmentez replicile 25%","progress":0.25,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:02:01.000Z"}
 {"seq":50,"job_id":"demo-ep12","agent":"captioner","type":"progress","message":"Segmentez replicile 50%","progress":0.5,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:02:03.000Z"}
@@ -84,7 +84,7 @@
 {"seq":83,"job_id":"demo-ep12","agent":"manager","type":"waiting","message":"Aștept aprobarea shorts","progress":null,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:03:13.000Z"}
 {"seq":84,"job_id":"demo-ep12","agent":"clipper","type":"approval_resolved","message":"Ai ales 5 shorts","progress":null,"handoff_to":null,"artifact":null,"approval_id":"shorts-001","ts":"2026-11-05T19:03:25.000Z"}
 {"seq":85,"job_id":"demo-ep12","agent":"clipper","type":"handoff","message":"Andrei, randează-le","progress":null,"handoff_to":"producer","artifact":"shorts/approved.json","approval_id":null,"ts":"2026-11-05T19:03:27.000Z"}
-{"seq":86,"job_id":"demo-ep12","agent":"clipper","type":"handoff","message":"Bianca, scrie-le textele","progress":null,"handoff_to":"copywriter","artifact":"shorts/approved.json","approval_id":null,"ts":"2026-11-05T19:03:28.000Z"}
+{"seq":86,"job_id":"demo-ep12","agent":"clipper","type":"handoff","message":"Acum le scriu textele","progress":null,"handoff_to":"copywriter","artifact":"shorts/approved.json","approval_id":null,"ts":"2026-11-05T19:03:28.000Z"}
 {"seq":87,"job_id":"demo-ep12","agent":"producer","type":"task_started","message":"Randez 5 shorts în 3 formate","progress":null,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:03:32.000Z"}
 {"seq":88,"job_id":"demo-ep12","agent":"copywriter","type":"task_started","message":"Scriu titluri și descrieri","progress":null,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:03:33.000Z"}
 {"seq":89,"job_id":"demo-ep12","agent":"producer","type":"progress","message":"Short 1 din 5","progress":0.2,"handoff_to":null,"artifact":null,"approval_id":null,"ts":"2026-11-05T19:03:35.000Z"}

@@ -9,8 +9,8 @@ const T = 0.2; // wall thickness
 export function Room() {
   const halfW = FLOOR.w / 2;
   const halfD = FLOOR.d / 2;
-  const windowsBack = [-7.5, -2.5];
-  const windowsLeft = [-5.5, 7];
+  const windowsBack = [-5.0, 0.8];
+  const windowsLeft = [-5.5, 0.6];
   return (
     <group>
       {/* floor slab, slightly thicker than a plane so its edge reads as a model base */}

@@ -17,7 +17,7 @@ export function App() {
 
 /**
  * Dev aid: `?preview=<seq>` applies the demo events up to that seq instantly, to look at the
- * office in a given state (e.g. `?preview=50`, Cristi waiting at „Biroul tău”).
+ * office in a given state (e.g. `?preview=41`, Radu waiting at „Biroul tău”).
  */
 function usePreviewState() {
   useEffect(() => {

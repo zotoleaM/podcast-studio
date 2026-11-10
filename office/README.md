@@ -16,8 +16,8 @@ npm run build        # tsc + vite build into dist/
 ```
 
 Dev aid: `http://localhost:5173/?preview=<seq>` applies the demo events up to that `seq` at once,
-to look at the office in a given state (e.g. `?preview=30`: the rack pulsing while Radu works,
-`?preview=41`: Cristi's folder waiting at „Biroul tău”). `npm run demo:events` regenerates `public/demo-events.jsonl`
+to look at the office in a given state (e.g. `?preview=30`: the rack pulsing while Radu does the diarization,
+`?preview=41`: Radu's folder (Viziune) waiting at „Biroul tău”). `npm run demo:events` regenerates `public/demo-events.jsonl`
 from `src/demo/timeline.ts`; a test fails if the file is out of date.
 
 Stack: Vite + React + TypeScript, `@react-three/fiber`, `@react-three/drei`, `zustand`.
@@ -43,18 +43,42 @@ Versions are pinned exactly in `package.json`. Dev only: `vitest`, `ajv` + `ajv-
 ## Decisions
 
 - **No router.** The flow is linear, so the current screen is a field in the zustand store.
-- **Approvals:** the speaker→camera *mapping* approval (Cristi) opens as a card over the office,
+- **Approvals:** the speaker→camera *mapping* approval (Radu, step Viziune) opens as a card over the office,
   at „Biroul tău”. The *shorts* approval has its own screen, **Aprobări**. Setup and mapping are
   mostly settled earlier, on the **Import** screen.
 - **Approval content is not in the events** (as `docs/EVENTS.md` requires): the demo keeps it in
   `public/demo/approvals.json`. The event carries only `approval_id`.
 - **The demo pauses** at `approval_requested` until the card is answered, then continues with the
   `approval_resolved` from the file. An "auto" option skips the wait, like `--yes`.
-- **Layout** (`src/layout.ts`): the pipeline sits in reading order, back row Ioana → Radu →
-  Cristi → Sorina, front row Victor → Elena → Andrei → Bianca. Matei is in the glass office
-  (back-left), Dana is by the chart wall (left), Ana is at reception next to the entrance
-  (front-right). „Biroul tău” is in front, in the middle, on a warm rug. The server rack and the
-  „Livrate” shelf are on the back wall.
+- **8 characters for 11 agents** (`src/layout.ts`). The pipeline steps and the agent ids in the
+  events do not change; the office maps several agents to one character:
+
+  | Character | Label (whole role) | Agents (events) | Label on a step |
+  |---|---|---|---|
+  | Ana | Recepție | `reception` | Ana · Recepție |
+  | Ioana | Transcriere și subtitrări | `transcriber`, `captioner` | Ioana · Transcriere / Ioana · Subtitrări |
+  | Radu | Cine vorbește | `diarizer`, `vision` | Radu · Cine vorbește / Radu · Viziune |
+  | Victor | Montaj | `editor` | Victor · Montaj |
+  | Elena | Shorts și texte | `clipper`, `copywriter` | Elena · Shorts / Elena · Texte |
+  | Andrei | Randare | `producer` | Andrei · Randare |
+  | Matei | Manager | `manager` | Matei · Manager |
+  | Dana | Analiză | `analyst` | Dana · Analiză |
+
+  - The store keeps state and the animation queue **per character**, and remembers the
+    character's `activeAgent`. That is the step of its latest event, and the label shows it. When
+    the character has not started yet, the label shows the whole role.
+  - A `handoff` between two agents of the **same character** (diarizer → vision,
+    clipper → copywriter) becomes a `switch_step` action: a short animation at the desk, no walk.
+  - Tests check that every agent in `docs/event.schema.json` has exactly one character.
+- **Layout: a road through the office, in flow order.** Entrance (front-right) → Ana at
+  reception → Ioana → Radu (front row, going left) → Victor at the bend → Elena → Andrei (back
+  row, going right) → Matei in the glass office (back-right corner) → the „Livrate” shelf, inside
+  the glass office.
+  - The road is drawn on the floor (`FLOW_PATH`), and the characters will walk along it.
+  - Dana sits off the road, by the chart wall on the left.
+  - „Biroul tău” sits in the middle of the bend, facing Elena, Andrei and Matei; approvals come
+    from that side.
+  - The server rack is on the back wall, on the left.
 - **Furniture from primitives** for now (shared geometries and materials in `scene/materials.ts`).
   Kenney GLB models can replace them later, with `public/models/CREDITS.md`.
 - **Monitors face the seats**, so from the camera you see their backs. The screen state reads

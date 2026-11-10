@@ -1,15 +1,21 @@
-// The office state, derived only from events: the state of each agent, the animation queue per
-// character, the feed, the warnings for the report panel, pending approvals and "Livrate".
-// `reduce` is pure (tested in tests/agents.store.test.ts); the zustand store wraps it.
+// The office state, derived only from events. Events carry agent ids (docs/EVENTS.md); the office
+// shows 8 characters, so each event is applied to CHARACTER_OF[agent] (src/layout.ts).
+// State per character, the animation queue per character, the feed, the warnings for the report
+// panel, pending approvals and "Livrate". `reduce` is pure (tests/agents.store.test.ts); the
+// zustand store wraps it.
 
 import { create } from "zustand";
-import { AGENTS, type AgentId, type StudioEvent } from "../events/types";
+import type { AgentId, StudioEvent } from "../events/types";
+import { CHARACTER_OF, CHARACTERS, type CharacterId } from "../layout";
 
-export type AgentStatus = "idle" | "working" | "done" | "waiting";
+export type CharacterStatus = "idle" | "working" | "done" | "waiting";
 
 /** Long actions that must not interrupt each other: they wait in the character's queue. */
-export type AgentAction =
-  | { kind: "handoff"; to: AgentId; artifact: string | null }
+export type CharacterAction =
+  /** Walks to another character's desk with a folder and comes back. */
+  | { kind: "handoff"; from: AgentId; to: CharacterId; toAgent: AgentId; artifact: string | null }
+  /** Handoff between two agents of the same character: a short animation at the desk, no walk. */
+  | { kind: "switch_step"; from: AgentId; toAgent: AgentId; artifact: string | null }
   | { kind: "go_to_your_desk"; approvalId: string }
   | { kind: "back_from_your_desk"; approvalId: string }
   | { kind: "celebrate" };
@@ -23,9 +29,11 @@ export interface Bubble {
   seq: number;
 }
 
-export interface AgentState {
-  id: AgentId;
-  status: AgentStatus;
+export interface CharacterState {
+  id: CharacterId;
+  /** The step the character is on (or did last): drives the label of two-step characters. */
+  activeAgent: AgentId | null;
+  status: CharacterStatus;
   progress: number | null;
   bubble: Bubble | null;
   /** Sticky marker above the head until the next task starts. */
@@ -33,12 +41,13 @@ export interface AgentState {
   lastArtifact: string | null;
   /** Latest messages, newest first (agent panel). */
   recent: StudioEvent[];
-  queue: AgentAction[];
+  queue: CharacterAction[];
 }
 
 export interface PendingApproval {
   approvalId: string;
   agent: AgentId;
+  character: CharacterId;
   message: string;
   seq: number;
 }
@@ -47,7 +56,7 @@ export interface OfficeState {
   jobId: string | null;
   jobRunning: boolean;
   delivered: number;
-  agents: Record<AgentId, AgentState>;
+  characters: Record<CharacterId, CharacterState>;
   /** All events seen, newest last. */
   feed: StudioEvent[];
   warnings: StudioEvent[];
@@ -56,12 +65,13 @@ export interface OfficeState {
   lastSeq: number;
 }
 
-export const RECENT_PER_AGENT = 10;
+export const RECENT_PER_CHARACTER = 10;
 export const LOCAL_MODEL_AGENTS: readonly AgentId[] = ["transcriber", "diarizer", "vision"];
 
-function initialAgent(id: AgentId): AgentState {
+function initialCharacter(id: CharacterId): CharacterState {
   return {
     id,
+    activeAgent: null,
     status: "idle",
     progress: null,
     bubble: null,
@@ -77,7 +87,10 @@ export function initialOffice(delivered = 0): OfficeState {
     jobId: null,
     jobRunning: false,
     delivered,
-    agents: Object.fromEntries(AGENTS.map((id) => [id, initialAgent(id)])) as Record<AgentId, AgentState>,
+    characters: Object.fromEntries(CHARACTERS.map((id) => [id, initialCharacter(id)])) as Record<
+      CharacterId,
+      CharacterState
+    >,
     feed: [],
     warnings: [],
     errors: [],
@@ -86,64 +99,78 @@ export function initialOffice(delivered = 0): OfficeState {
   };
 }
 
-function patchAgent(state: OfficeState, id: AgentId, patch: (a: AgentState) => Partial<AgentState>): OfficeState {
-  const agent = state.agents[id];
-  return { ...state, agents: { ...state.agents, [id]: { ...agent, ...patch(agent) } } };
+function patch(
+  state: OfficeState,
+  id: CharacterId,
+  fn: (c: CharacterState) => Partial<CharacterState>,
+): OfficeState {
+  const c = state.characters[id];
+  return { ...state, characters: { ...state.characters, [id]: { ...c, ...fn(c) } } };
 }
 
 export function reduce(state: OfficeState, event: StudioEvent): OfficeState {
   // Events are applied once, in order (replays and a WebSocket snapshot may repeat some).
   if (state.jobId === event.job_id && event.seq <= state.lastSeq) return state;
 
+  const who = CHARACTER_OF[event.agent];
   let next: OfficeState = {
     ...state,
     jobId: event.job_id,
     lastSeq: event.seq,
     feed: [...state.feed, event],
   };
-  next = patchAgent(next, event.agent, (a) => ({
-    recent: [event, ...a.recent].slice(0, RECENT_PER_AGENT),
-    lastArtifact: event.artifact ?? a.lastArtifact,
+  next = patch(next, who, (c) => ({
+    recent: [event, ...c.recent].slice(0, RECENT_PER_CHARACTER),
+    lastArtifact: event.artifact ?? c.lastArtifact,
   }));
 
   const bubble = (tone: BubbleTone): Bubble => ({ text: event.message, tone, seq: event.seq });
-  const enqueue = (action: AgentAction) => (a: AgentState) => ({ queue: [...a.queue, action] });
+  const enqueue = (action: CharacterAction) => (c: CharacterState) => ({ queue: [...c.queue, action] });
+  // The character is now on this event's step (a handoff only announces the next one).
+  const onStep = { activeAgent: event.agent };
 
   switch (event.type) {
     case "job_started":
       next = { ...next, jobRunning: true };
-      return patchAgent(next, event.agent, () => ({ status: "working", bubble: bubble("info") }));
+      return patch(next, who, () => ({ ...onStep, status: "working", bubble: bubble("info") }));
     case "task_started":
-      return patchAgent(next, event.agent, () => ({
+      return patch(next, who, () => ({
+        ...onStep,
         status: "working",
         progress: 0,
         alert: null,
         bubble: bubble("info"),
       }));
     case "progress":
-      return patchAgent(next, event.agent, (a) => ({
+      return patch(next, who, (c) => ({
+        ...onStep,
         status: "working",
-        progress: event.progress ?? a.progress,
+        progress: event.progress ?? c.progress,
         bubble: bubble("info"),
       }));
     case "log":
-      return patchAgent(next, event.agent, () => ({ bubble: bubble("log") }));
+      return patch(next, who, () => ({ ...onStep, bubble: bubble("log") }));
     case "warning":
       next = { ...next, warnings: [...next.warnings, event] };
-      return patchAgent(next, event.agent, () => ({ alert: "warning", bubble: bubble("warning") }));
+      return patch(next, who, () => ({ ...onStep, alert: "warning", bubble: bubble("warning") }));
     case "error":
       next = { ...next, errors: [...next.errors, event] };
-      return patchAgent(next, event.agent, () => ({ alert: "error", bubble: bubble("error") }));
+      return patch(next, who, () => ({ ...onStep, alert: "error", bubble: bubble("error") }));
     case "task_done":
-      return patchAgent(next, event.agent, () => ({ status: "done", progress: 1, bubble: bubble("done") }));
+      return patch(next, who, () => ({ ...onStep, status: "done", progress: 1, bubble: bubble("done") }));
     case "waiting":
-      return patchAgent(next, event.agent, () => ({ status: "waiting", bubble: bubble("info") }));
-    case "handoff":
-      if (!event.handoff_to) return next;
-      return patchAgent(next, event.agent, (a) => ({
-        ...enqueue({ kind: "handoff", to: event.handoff_to!, artifact: event.artifact ?? null })(a),
-        bubble: bubble("info"),
-      }));
+      return patch(next, who, () => ({ ...onStep, status: "waiting", bubble: bubble("info") }));
+    case "handoff": {
+      const toAgent = event.handoff_to;
+      if (!toAgent) return next;
+      const to = CHARACTER_OF[toAgent];
+      const artifact = event.artifact ?? null;
+      const action: CharacterAction =
+        to === who
+          ? { kind: "switch_step", from: event.agent, toAgent, artifact }
+          : { kind: "handoff", from: event.agent, to, toAgent, artifact };
+      return patch(next, who, (c) => ({ ...enqueue(action)(c), bubble: bubble("info") }));
+    }
     case "approval_requested": {
       const id = event.approval_id;
       if (!id) return next;
@@ -151,11 +178,12 @@ export function reduce(state: OfficeState, event: StudioEvent): OfficeState {
         ...next,
         pendingApprovals: [
           ...next.pendingApprovals,
-          { approvalId: id, agent: event.agent, message: event.message, seq: event.seq },
+          { approvalId: id, agent: event.agent, character: who, message: event.message, seq: event.seq },
         ],
       };
-      return patchAgent(next, event.agent, (a) => ({
-        ...enqueue({ kind: "go_to_your_desk", approvalId: id })(a),
+      return patch(next, who, (c) => ({
+        ...enqueue({ kind: "go_to_your_desk", approvalId: id })(c),
+        ...onStep,
         status: "waiting",
         bubble: bubble("info"),
       }));
@@ -164,16 +192,18 @@ export function reduce(state: OfficeState, event: StudioEvent): OfficeState {
       const id = event.approval_id;
       if (!id) return next;
       next = { ...next, pendingApprovals: next.pendingApprovals.filter((p) => p.approvalId !== id) };
-      return patchAgent(next, event.agent, (a) => ({
-        ...enqueue({ kind: "back_from_your_desk", approvalId: id })(a),
+      return patch(next, who, (c) => ({
+        ...enqueue({ kind: "back_from_your_desk", approvalId: id })(c),
+        ...onStep,
         status: "working",
         bubble: bubble("done"),
       }));
     }
     case "job_done":
       next = { ...next, jobRunning: false, delivered: next.delivered + 1 };
-      return patchAgent(next, event.agent, (a) => ({
-        ...enqueue({ kind: "celebrate" })(a),
+      return patch(next, who, (c) => ({
+        ...enqueue({ kind: "celebrate" })(c),
+        ...onStep,
         status: "done",
         bubble: bubble("done"),
       }));
@@ -181,19 +211,22 @@ export function reduce(state: OfficeState, event: StudioEvent): OfficeState {
 }
 
 /** The character finished the action at the head of its queue. */
-export function finishAction(state: OfficeState, id: AgentId): OfficeState {
-  return patchAgent(state, id, (a) => ({ queue: a.queue.slice(1) }));
+export function finishAction(state: OfficeState, id: CharacterId): OfficeState {
+  return patch(state, id, (c) => ({ queue: c.queue.slice(1) }));
 }
 
 /** The server rack pulses while a local model runs. */
 export function isRackActive(state: OfficeState): boolean {
-  return LOCAL_MODEL_AGENTS.some((id) => state.agents[id].status === "working");
+  return CHARACTERS.some((id) => {
+    const c = state.characters[id];
+    return c.status === "working" && c.activeAgent !== null && LOCAL_MODEL_AGENTS.includes(c.activeAgent);
+  });
 }
 
 interface OfficeStore extends OfficeState {
   apply: (event: StudioEvent) => void;
   applyMany: (events: StudioEvent[]) => void;
-  finishAction: (id: AgentId) => void;
+  finishAction: (id: CharacterId) => void;
   /** New job/replay: clears everything except the delivered counter. */
   reset: () => void;
 }

@@ -1,10 +1,9 @@
 import { OrbitControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
-import { AGENTS } from "../events/types";
-import { DESKS, PEOPLE, PLANTS } from "../layout";
+import { CHARACTERS, DESKS, PEOPLE, PLANTS } from "../layout";
 import { isRackActive, useOffice } from "../store/agents";
 import { Desk } from "./Desk";
-import { ChartWall, DeliveredShelf, GlassOffice, Plant, ServerRack } from "./Props";
+import { ChartWall, DeliveredShelf, FlowRoad, GlassOffice, Plant, ServerRack } from "./Props";
 import { Room } from "./Room";
 import { YourDesk } from "./YourDesk";
 
@@ -63,7 +62,7 @@ export function Office({ onOpenApprovals }: { onOpenApprovals?: () => void }) {
 }
 
 function OfficeContents({ onOpenApprovals }: { onOpenApprovals?: () => void }) {
-  const agents = useOffice((s) => s.agents);
+  const characters = useOffice((s) => s.characters);
   const delivered = useOffice((s) => s.delivered);
   const pending = useOffice((s) => s.pendingApprovals.length);
   const rackActive = useOffice(isRackActive);
@@ -71,14 +70,15 @@ function OfficeContents({ onOpenApprovals }: { onOpenApprovals?: () => void }) {
   return (
     <group>
       <Room />
+      <FlowRoad />
       <GlassOffice />
-      {AGENTS.map((id) => (
+      {CHARACTERS.map((id) => (
         <Desk
           key={id}
           spot={DESKS[id]}
           plateColor={PEOPLE[id].shirt}
           label={PEOPLE[id].name}
-          monitorOn={agents[id].status === "working"}
+          monitorOn={characters[id].status === "working"}
         />
       ))}
       <YourDesk pending={pending} onOpen={onOpenApprovals} />

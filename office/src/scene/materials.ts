@@ -21,6 +21,7 @@ export const PALETTE = {
   plantDark: "#5d8c4e",
   pot: "#d9a57a",
   rug: "#efd9b4",
+  road: "#e6d3b0",
   yourDesk: "#e9b872",
   accent: "#c8874a",
 } as const;
@@ -48,6 +49,7 @@ export const MAT = {
   plantDark: std(PALETTE.plantDark),
   pot: std(PALETTE.pot),
   rug: std(PALETTE.rug, { roughness: 1 }),
+  road: std(PALETTE.road, { roughness: 1 }),
   yourDesk: std(PALETTE.yourDesk, { roughness: 0.7 }),
   window: std("#dff1fb", { emissive: "#eaf6ff", emissiveIntensity: 0.35, roughness: 0.2 }),
 } as const;

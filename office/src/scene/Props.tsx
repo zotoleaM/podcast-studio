@@ -2,7 +2,7 @@ import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { CHART_WALL, DELIVERED_SHELF, DESKS, FLOOR, SERVER_RACK, WALL_HEIGHT, type Vec2 } from "../layout";
+import { CHART_WALL, DELIVERED_SHELF, DESKS, FLOOR, FLOW_PATH, GLASS, SERVER_RACK, WALL_HEIGHT, type Vec2 } from "../layout";
 import { Box, Cylinder } from "./Box";
 import { GEO, MAT, PALETTE } from "./materials";
 
@@ -17,25 +17,59 @@ export function Plant({ at, scale = 1 }: { at: Vec2; scale?: number }) {
   );
 }
 
-/** Matei's glass office: two glass walls in the back-left corner, with a door gap. */
+/** Matei's glass office: glass on the left and in front of the back-right corner, with a door. */
 export function GlassOffice() {
-  const [x, z] = DESKS.manager.pos;
-  const right = x + 2.4;
-  const front = z + 2.2;
-  const left = -FLOOR.w / 2;
+  const [mx, mz] = DESKS.matei.pos;
+  const left = GLASS.x;
+  const front = GLASS.z;
+  const right = FLOOR.w / 2;
   const back = -FLOOR.d / 2;
   const frame = MAT.woodDark;
+  const H = 2.3;
   return (
     <group>
-      {/* right glass wall, from the back wall to the front glass */}
-      <Box size={[0.04, 2.3, front - back]} material={MAT.glass} grounded position={[right, 0, (front + back) / 2]} castShadow={false} />
-      <Box size={[0.08, 0.06, front - back]} material={frame} position={[right, 2.33, (front + back) / 2]} />
-      {/* front glass wall, leaving a door on the right */}
-      <Box size={[right - left - 1.1, 2.3, 0.04]} material={MAT.glass} grounded position={[(left + right - 1.1) / 2, 0, front]} castShadow={false} />
-      <Box size={[right - left, 0.06, 0.08]} material={frame} position={[(left + right) / 2, 2.33, front]} />
-      <Box size={[0.08, 2.36, 0.08]} material={frame} grounded position={[right, 0, front]} />
-      <Box size={[0.08, 2.36, 0.08]} material={frame} grounded position={[right - 1.1, 0, front]} />
-      <Box size={[2.2, 0.01, 1.6]} material={MAT.rug} position={[x, 0.006, z - 0.2]} castShadow={false} />
+      {/* left glass wall, from the back wall to the front glass */}
+      <Box size={[0.04, H, front - back]} material={MAT.glass} grounded position={[left, 0, (front + back) / 2]} castShadow={false} />
+      <Box size={[0.08, 0.06, front - back]} material={frame} position={[left, H + 0.03, (front + back) / 2]} />
+      {/* front glass wall, in two parts around the door */}
+      <Box size={[GLASS.doorFrom - left, H, 0.04]} material={MAT.glass} grounded position={[(left + GLASS.doorFrom) / 2, 0, front]} castShadow={false} />
+      <Box size={[right - GLASS.doorTo, H, 0.04]} material={MAT.glass} grounded position={[(GLASS.doorTo + right) / 2, 0, front]} castShadow={false} />
+      <Box size={[right - left, 0.06, 0.08]} material={frame} position={[(left + right) / 2, H + 0.03, front]} />
+      {[left, GLASS.doorFrom, GLASS.doorTo, right].map((x) => (
+        <Box key={x} size={[0.08, H + 0.06, 0.08]} material={frame} grounded position={[x, 0, front]} />
+      ))}
+      <Box size={[2.4, 0.01, 1.8]} material={MAT.rug} position={[mx, 0.006, mz - 0.1]} castShadow={false} />
+    </group>
+  );
+}
+
+/** The road through the office: a soft runner along FLOW_PATH, from the entrance to the shelf. */
+export function FlowRoad() {
+  const segments = useMemo(
+    () =>
+      FLOW_PATH.slice(1).map((b, i) => {
+        const a = FLOW_PATH[i]!;
+        const dx = b[0] - a[0];
+        const dz = b[1] - a[1];
+        return {
+          key: i,
+          pos: [(a[0] + b[0]) / 2, 0.004, (a[1] + b[1]) / 2] as [number, number, number],
+          len: Math.hypot(dx, dz),
+          rot: Math.atan2(dx, dz),
+        };
+      }),
+    [],
+  );
+  const W = 0.9;
+  return (
+    <group>
+      {segments.map((s) => (
+        <mesh key={s.key} geometry={GEO.box} material={MAT.road} position={s.pos} rotation={[0, s.rot, 0]} scale={[W, 0.008, s.len]} receiveShadow />
+      ))}
+      {/* round joints so the bends look like one path */}
+      {FLOW_PATH.map(([x, z], i) => (
+        <mesh key={i} geometry={GEO.cylinder} material={MAT.road} position={[x, 0.004, z]} scale={[W, 0.008, W]} receiveShadow />
+      ))}
     </group>
   );
 }

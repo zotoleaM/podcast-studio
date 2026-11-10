@@ -89,7 +89,7 @@ export function buildDemoEvents(): StudioEvent[] {
     .progress("diarizer", 5, 3, (i) => `Diarizare ${i * 20}%`)
     .wait(1).emit("diarizer", "warning", "Voci suprapuse în 3% din episod")
     .wait(1).emit("diarizer", "task_done", "2 vorbitori găsiți", { artifact: "speakers.json" })
-    .wait(1).emit("diarizer", "handoff", "Cristi, vezi fețele", { handoff_to: "vision", artifact: "speakers.json" });
+    .wait(1).emit("diarizer", "handoff", "Trec la fețe", { handoff_to: "vision", artifact: "speakers.json" });
 
   // vision, with the mapping approval
   tl.wait(4).emit("vision", "task_started", "Caut fețele pe fiecare cameră")
@@ -101,7 +101,7 @@ export function buildDemoEvents(): StudioEvent[] {
     .wait(10).emit("vision", "approval_resolved", "Mersi! Camera 2 = Oana", { approval_id: DEMO_APPROVALS.mapping })
     .progress("vision", 3, 2, (i) => `Urmăresc fețele ${i * 33}%`)
     .wait(1).emit("vision", "task_done", "Mapare cu încredere 94%", { artifact: "vision.json" })
-    .wait(1).emit("vision", "handoff", "Sorina, poți începe", { handoff_to: "captioner", artifact: "vision.json" });
+    .wait(1).emit("vision", "handoff", "Ioana, poți face subtitrările", { handoff_to: "captioner", artifact: "vision.json" });
 
   // captioner
   tl.wait(4).emit("captioner", "task_started", "Fac subtitrările")
@@ -150,7 +150,7 @@ export function buildDemoEvents(): StudioEvent[] {
       handoff_to: "producer",
       artifact: "shorts/approved.json",
     })
-    .wait(1).emit("clipper", "handoff", "Bianca, scrie-le textele", {
+    .wait(1).emit("clipper", "handoff", "Acum le scriu textele", {
       handoff_to: "copywriter",
       artifact: "shorts/approved.json",
     });
