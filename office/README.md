@@ -15,6 +15,11 @@ npm run typecheck    # tsc, no emit
 npm run build        # tsc + vite build into dist/
 ```
 
+Dev aid: `http://localhost:5173/?preview=<seq>` applies the demo events up to that `seq` at once,
+to look at the office in a given state (e.g. `?preview=30`: the rack pulsing while Radu works,
+`?preview=41`: Cristi's folder waiting at „Biroul tău”). `npm run demo:events` regenerates `public/demo-events.jsonl`
+from `src/demo/timeline.ts`; a test fails if the file is out of date.
+
 Stack: Vite + React + TypeScript, `@react-three/fiber`, `@react-three/drei`, `zustand`.
 Versions are pinned exactly in `package.json`. Dev only: `vitest`, `ajv` + `ajv-formats`
 (validation of the demo events against `docs/event.schema.json`), `tsx` (runs the demo generator).
@@ -45,6 +50,18 @@ Versions are pinned exactly in `package.json`. Dev only: `vitest`, `ajv` + `ajv-
   `public/demo/approvals.json`. The event carries only `approval_id`.
 - **The demo pauses** at `approval_requested` until the card is answered, then continues with the
   `approval_resolved` from the file. An "auto" option skips the wait, like `--yes`.
+- **Layout** (`src/layout.ts`): the pipeline sits in reading order, back row Ioana → Radu →
+  Cristi → Sorina, front row Victor → Elena → Andrei → Bianca. Matei is in the glass office
+  (back-left), Dana is by the chart wall (left), Ana is at reception next to the entrance
+  (front-right). „Biroul tău” is in front, in the middle, on a warm rug. The server rack and the
+  „Livrate” shelf are on the back wall.
+- **Furniture from primitives** for now (shared geometries and materials in `scene/materials.ts`).
+  Kenney GLB models can replace them later, with `public/models/CREDITS.md`.
+- **Monitors face the seats**, so from the camera you see their backs. The screen state reads
+  through the character (typing) more than through the screen.
+- **Name tags on the desks** stay even after the characters arrive. They show whose desk it is
+  while its owner is walking around.
+- **"Livrate" before this job** is a mock value (3) until the server keeps the history.
 - **Mock types for `setup.json` are provisional.** The backend shape may still change on
   `m5-captions`.
 
