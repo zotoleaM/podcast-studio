@@ -9,11 +9,14 @@
     "preview": "vite preview",
     "typecheck": "tsc",
     "test": "vitest run",
-    "demo:events": "tsx scripts/make-demo-events.ts"
+    "demo:events": "tsx scripts/make-demo-events.ts",
+    "shot": "tsx scripts/shot.ts"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
+    "@react-three/postprocessing": "3.2.2",
+    "postprocessing": "6.39.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.187.0",
@@ -27,6 +30,7 @@
     "@vitejs/plugin-react": "6.3.0",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
+    "playwright": "1.65.0",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vite": "8.3.7",

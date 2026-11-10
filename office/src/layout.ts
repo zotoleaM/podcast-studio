@@ -20,33 +20,27 @@ export interface Person {
   name: string;
   /** The whole job, in Romanian (label when idle). */
   role: string;
-  /** The agents this character plays, in pipeline order. */
+  /** The agents this character plays, in pipeline order. Colours: CHARACTER_COLORS in theme.ts. */
   agents: readonly AgentId[];
-  shirt: string;
-  hair: string;
 }
 
 export const PEOPLE: Record<CharacterId, Person> = {
-  ana: { name: "Ana", role: "Recepție", agents: ["reception"], shirt: "#e07a5f", hair: "#7a4a2a" },
+  ana: { name: "Ana", role: "Recepție", agents: ["reception"] },
   ioana: {
     name: "Ioana",
     role: "Transcriere și subtitrări",
     agents: ["transcriber", "captioner"],
-    shirt: "#81b29a",
-    hair: "#2e2018",
   },
-  radu: { name: "Radu", role: "Cine vorbește", agents: ["diarizer", "vision"], shirt: "#f2cc8f", hair: "#1f1a17" },
-  victor: { name: "Victor", role: "Montaj", agents: ["editor"], shirt: "#4f7c6b", hair: "#2a2a2a" },
+  radu: { name: "Radu", role: "Cine vorbește", agents: ["diarizer", "vision"] },
+  victor: { name: "Victor", role: "Montaj", agents: ["editor"] },
   elena: {
     name: "Elena",
     role: "Shorts și texte",
     agents: ["clipper", "copywriter"],
-    shirt: "#e9a03b",
-    hair: "#3a2416",
   },
-  andrei: { name: "Andrei", role: "Randare", agents: ["producer"], shirt: "#8d6e63", hair: "#151515" },
-  matei: { name: "Matei", role: "Manager", agents: ["manager"], shirt: "#3d5a80", hair: "#3b2a20" },
-  dana: { name: "Dana", role: "Analiză", agents: ["analyst"], shirt: "#5c6bc0", hair: "#4b2e1e" },
+  andrei: { name: "Andrei", role: "Randare", agents: ["producer"] },
+  matei: { name: "Matei", role: "Manager", agents: ["manager"] },
+  dana: { name: "Dana", role: "Analiză", agents: ["analyst"] },
 };
 
 /** The step each agent stands for, in Romanian (label while the character is on it). */
@@ -80,39 +74,48 @@ export function labelFor(id: CharacterId, activeAgent: AgentId | null): string {
   return `${p.name} · ${step}`;
 }
 
-export const FLOOR = { w: 26, d: 20 } as const;
+export const FLOOR = { w: 20, d: 15 } as const;
 export const WALL_HEIGHT = 3.2;
 
 export interface DeskSpot {
   /** Centre of the desk top. */
   pos: Vec2;
-  /** Rotation around Y (radians); 0 = the person sits on -z and faces +z (the camera side). */
+  /**
+   * Rotation around Y (radians). 0 = the person sits on local -z and faces +z. Most desks use
+   * PI: the person sits on the camera side with their back to us, so the live screen faces us.
+   */
   rot: number;
   kind: "desk" | "glass" | "reception";
 }
 
-export const ENTRANCE: Vec2 = [11.6, 8.8];
+export const ENTRANCE: Vec2 = [8.8, 6.6];
+
+const BACK = Math.PI;
 
 export const DESKS: Record<CharacterId, DeskSpot> = {
-  ana: { pos: [9.4, 5.8], rot: 0, kind: "reception" },
-  ioana: { pos: [4.6, 5.4], rot: 0, kind: "desk" },
-  radu: { pos: [-0.2, 5.4], rot: 0, kind: "desk" },
-  victor: { pos: [-5.8, 2.2], rot: Math.PI / 6, kind: "desk" },
-  elena: { pos: [-2.4, -3.4], rot: 0, kind: "desk" },
-  andrei: { pos: [2.4, -3.4], rot: 0, kind: "desk" },
-  matei: { pos: [9.0, -6.6], rot: 0, kind: "glass" },
-  dana: { pos: [-10.6, 6.2], rot: Math.PI / 2, kind: "desk" },
+  ana: { pos: [7.2, 4.4], rot: -Math.PI / 2, kind: "reception" },
+  ioana: { pos: [3.2, 4.0], rot: BACK, kind: "desk" },
+  radu: { pos: [-0.8, 4.0], rot: BACK, kind: "desk" },
+  victor: { pos: [-5.6, 1.6], rot: BACK - 0.5, kind: "desk" },
+  elena: { pos: [-2.6, -2.6], rot: BACK, kind: "desk" },
+  andrei: { pos: [1.2, -2.6], rot: BACK, kind: "desk" },
+  matei: { pos: [7.2, -6.0], rot: BACK, kind: "glass" },
+  dana: { pos: [-8.0, 4.6], rot: BACK, kind: "desk" },
 };
 
 /** „Biroul tău”: the empty desk where agents come for a decision, in the middle of the road's bend. */
-export const YOUR_DESK: DeskSpot = { pos: [3.2, 0.9], rot: Math.PI, kind: "desk" };
+export const YOUR_DESK: DeskSpot = { pos: [1.8, 1.4], rot: BACK, kind: "desk" };
 
 /** Matei's glass office: the back-right corner, from GLASS.x to the floor edge, up to GLASS.z. */
-export const GLASS = { x: 6.4, z: -4.2, doorFrom: 6.6, doorTo: 7.8 } as const;
-export const DELIVERED_SHELF: Vec2 = [11.0, -9.4];
-export const SERVER_RACK: Vec2 = [-9.6, -9.1];
+export const GLASS = { x: 4.4, z: -3.6, doorFrom: 4.5, doorTo: 5.6 } as const;
+export const DELIVERED_SHELF: Vec2 = [8.9, -7.25];
+export const SERVER_RACK: Vec2 = [-9.4, -7.0];
 /** Dana's wall with the charts (agreement score, shorts statistics). */
-export const CHART_WALL: Vec2 = [-12.9, 6.2];
+export const CHART_WALL: Vec2 = [-9.95, 4.6];
+/** The coffee corner on the back wall, behind Elena: sofa, low table, rug, the counter. */
+export const COFFEE = { sofa: [-5.6, -6.95] as Vec2, counter: [-1.8, -7.18] as Vec2 } as const;
+/** Victor's whiteboard with the notes, next to his desk. */
+export const WHITEBOARD: Vec2 = [-7.9, 0.2];
 
 /**
  * The road on the floor, in flow order: in front of each desk, then into the glass office and
@@ -120,27 +123,29 @@ export const CHART_WALL: Vec2 = [-12.9, 6.2];
  */
 export const FLOW_PATH: readonly Vec2[] = [
   ENTRANCE,
-  [9.4, 7.4], // Ana
-  [4.6, 7.0], // Ioana
-  [-0.2, 7.0], // Radu
-  [-4.6, 4.6], // Victor
-  [-5.2, -1.6], // the bend
-  [-2.4, -1.7], // Elena
-  [2.4, -1.7], // Andrei
-  [7.2, -3.2], // in front of the glass door
-  [7.2, -5.2], // through the door
-  [9.0, -5.2], // Matei
-  [11.4, -5.4],
-  [11.2, -8.6], // the shelf
+  [6.0, 6.0], // Ana, in front of the counter
+  [3.2, 5.9], // Ioana
+  [-0.8, 5.9], // Radu
+  [-3.6, 4.0], // Victor
+  [-3.9, -0.9], // the bend
+  [-2.6, -0.9], // Elena
+  [1.2, -0.9], // Andrei
+  [5.05, -2.6], // in front of the glass door
+  [5.05, -4.2], // through the door
+  [7.2, -4.2], // Matei
+  [9.3, -4.4],
+  [9.2, -6.4], // the shelf
 ];
 
-export const PLANTS: readonly Vec2[] = [
-  [-12.2, -9.2],
-  [5.8, -9.3],
-  [-12.2, 9.0],
-  [12.2, 4.0],
-  [-7.6, -5.8],
-  [-2.6, 8.8],
+export type PlantKind = "monstera" | "ficus" | "snake" | "small";
+export const PLANTS: readonly { at: Vec2; kind: PlantKind; scale?: number }[] = [
+  { at: [-7.9, -6.9], kind: "monstera", scale: 1.15 },
+  { at: [-9.3, 6.8], kind: "ficus" },
+  { at: [9.4, 2.4], kind: "ficus", scale: 0.9 },
+  { at: [3.95, -3.2], kind: "snake" },
+  { at: [-9.4, -3.0], kind: "snake", scale: 0.9 },
+  { at: [-3.4, 6.9], kind: "monstera", scale: 0.8 },
+  { at: [9.5, -2.9], kind: "snake", scale: 0.8 },
 ];
 
 /** Where the person sits relative to a desk: 0.85 m behind it, on its local -z. */

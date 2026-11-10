@@ -20,8 +20,19 @@ to look at the office in a given state (e.g. `?preview=30`: the rack pulsing whi
 `?preview=41`: Radu's folder (Viziune) waiting at „Biroul tău”). `npm run demo:events` regenerates `public/demo-events.jsonl`
 from `src/demo/timeline.ts`; a test fails if the file is out of date.
 
+Screenshots without a browser window: `npm run shot` (options: `--name`, `--preview <seq>`,
+`--quality low|high`, `--focus <character>`, `--size 1600x1000`). It starts its own Vite server,
+renders with Playwright's headless Chromium (WebGL through SwiftShader, so ~1–2 min per shot on
+the ThinkPad) and writes `shots/<name>.png`. `shots/` is git-ignored; a style reference image
+may be kept there as a working copy, never committed.
+
+Quality: `?quality=low|high` (remembered per browser). "low" turns off shadows, soft shadows, the
+Environment and post-processing (N8AO ambient occlusion, bloom, SMAA). Baked shading on the walls
+and floor stays on both. An on-screen toggle is still to do.
+
 Stack: Vite + React + TypeScript, `@react-three/fiber`, `@react-three/drei`, `zustand`.
-Versions are pinned exactly in `package.json`. Dev only: `vitest`, `ajv` + `ajv-formats`
+Versions are pinned exactly in `package.json`. Post-processing on "high" only:
+`@react-three/postprocessing` + `postprocessing`. Dev only: `playwright` (screenshots), `vitest`, `ajv` + `ajv-formats`
 (validation of the demo events against `docs/event.schema.json`), `tsx` (runs the demo generator).
 
 ## Scope of this branch (`app-ui`)
