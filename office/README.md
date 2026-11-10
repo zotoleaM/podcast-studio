@@ -26,9 +26,13 @@ renders with Playwright's headless Chromium (WebGL through SwiftShader, so ~1–
 the ThinkPad) and writes `shots/<name>.png`. `shots/` is git-ignored; a style reference image
 may be kept there as a working copy, never committed.
 
-Quality: `?quality=low|high` (remembered per browser). "low" turns off shadows, soft shadows, the
-Environment and post-processing (N8AO ambient occlusion, bloom, SMAA). Baked shading on the walls
-and floor stays on both. An on-screen toggle is still to do.
+Quality: the „Calitate: Rapid / Frumos” switch (top right), or `?quality=low|high`; the choice is
+remembered per browser. "low" (Rapid) turns off shadows, soft shadows, the Environment and
+post-processing (N8AO ambient occlusion, bloom, SMAA). The baked shading on the walls and floor
+stays on in both. `?ao=debug` shows only the ambient occlusion, for tuning.
+
+In shot mode (`?shot=1`) the scene stops its render loop once it is ready, so the
+software-rendered page is idle while Playwright takes the screenshot.
 
 Stack: Vite + React + TypeScript, `@react-three/fiber`, `@react-three/drei`, `zustand`.
 Versions are pinned exactly in `package.json`. Post-processing on "high" only:
@@ -92,8 +96,19 @@ Versions are pinned exactly in `package.json`. Post-processing on "high" only:
   - The server rack is on the back wall, on the left.
 - **Furniture from primitives** for now (shared geometries and materials in `scene/materials.ts`).
   Kenney GLB models can replace them later, with `public/models/CREDITS.md`.
-- **Monitors face the seats**, so from the camera you see their backs. The screen state reads
-  through the character (typing) more than through the screen.
+- **Desks face away from the camera** (`rot = PI`): the characters will sit with their backs to us,
+  so the **live screens** face us. Each screen draws its step on a canvas: waveform (Ioana,
+  transcription), subtitle lines (Ioana, subtitles), speaker lanes and face boxes (Radu),
+  the timeline (Victor), vertical frames (Elena, Andrei), text cards with scores (Elena, texts),
+  the job checklist (Matei), incoming files (Ana), a chart (Dana). Victor's desk is turned
+  +0.5 rad at the bend; Ana's reception faces the entrance side.
+- **Style** (`src/theme.ts`, from a cozy isometric reference used only as inspiration): a
+  diorama cut — thick walls with a dark lavender cut top, a plank floor visible on its edge, the
+  page in the same cream as the walls; warm daylight through windows with blinds, sun patches on
+  the floor, soft shadows and AO on "high"; desk lamps and screens glow a little; frames, a clock
+  with the real time, Victor's whiteboard, a coffee corner (sofa, cushions, low table, counter),
+  a bookcase, a coat rack, poufs, patterned rugs. Everything is procedural (no GLB models yet);
+  textures are drawn on canvases at start-up (`scene/textures.ts`).
 - **Name tags on the desks** stay even after the characters arrive. They show whose desk it is
   while its owner is walking around.
 - **"Livrate" before this job** is a mock value (3) until the server keeps the history.

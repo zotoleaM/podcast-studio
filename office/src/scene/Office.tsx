@@ -60,7 +60,7 @@ export function Office({ onOpenApprovals }: { onOpenApprovals?: () => void }) {
       <OfficeContents onOpenApprovals={onOpenApprovals} />
       {q.post && (
         <EffectComposer multisampling={0} enableNormalPass={false}>
-          <N8AO aoRadius={0.9} distanceFalloff={0.6} intensity={2.2} quality="medium" color={theme.wallShadow} halfRes={false} />
+          <N8AO aoRadius={1.6} distanceFalloff={1.0} intensity={4.2} quality="medium" color={theme.wallShadow} halfRes={false} renderMode={URL_FLAGS.aoDebug ? 1 : 0} />
           <Bloom luminanceThreshold={0.92} luminanceSmoothing={0.1} intensity={0.35} mipmapBlur />
           <SMAA />
         </EffectComposer>
@@ -74,12 +74,12 @@ function Lights({ q }: { q: QualityPreset }) {
   const env = q.environment ? 0.55 : 1;
   return (
     <>
-      <hemisphereLight args={[theme.white, theme.floor, 1.3 * env]} />
-      <ambientLight intensity={0.35 * env} color={theme.cream} />
+      <hemisphereLight args={[theme.white, theme.floor, 0.95 * env]} />
+      <ambientLight intensity={0.15 * env} color={theme.cream} />
       {/* warm daylight from the front-left and above: lights the back wall more than the left one */}
       <directionalLight
         position={[-6, 20, 14]}
-        intensity={1.5}
+        intensity={2.1}
         color="#fff1dc"
         castShadow={q.shadows}
         shadow-mapSize={[2048, 2048]}
@@ -171,15 +171,23 @@ function CameraRig() {
   );
 }
 
-/** Tells `npm run shot` the scene has rendered for a few frames (textures, shadows, AO ready). */
+/**
+ * Tells `npm run shot` the scene has rendered for a few frames (textures, shadows, AO ready).
+ * In shot mode it then stops the render loop, so the (software-rendered) page is idle while the
+ * screenshot is taken; the drawing buffer is preserved, so the last frame stays on the canvas.
+ */
 function ReadySignal() {
   const frames = useRef(0);
+  const setFrameloop = useThree((s) => s.setFrameloop);
   useEffect(() => {
     (window as unknown as { __officeReady?: boolean }).__officeReady = false;
   }, []);
   useFrame(() => {
     frames.current++;
-    if (frames.current === 40) (window as unknown as { __officeReady?: boolean }).__officeReady = true;
+    if (frames.current === 40) {
+      if (URL_FLAGS.shot) setFrameloop("never");
+      (window as unknown as { __officeReady?: boolean }).__officeReady = true;
+    }
   });
   return null;
 }

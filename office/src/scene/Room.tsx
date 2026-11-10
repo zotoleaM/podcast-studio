@@ -7,7 +7,7 @@ import { ENTRANCE, FLOOR, WALL_HEIGHT } from "../layout";
 import { theme } from "../theme";
 import { Box, RBox } from "./Box";
 import { GEO, MAT } from "./materials";
-import { blinds, floorEdge, floorPlanks, PLANK_TILE, softShadow, sunPatch, wallShade } from "./textures";
+import { blinds, floorEdge, floorPlanks, PLANK_TILE, rug, softShadow, sunPatch, wallShade } from "./textures";
 
 export const WALL_T = 0.4;
 export const SLAB_T = 0.36;
@@ -65,7 +65,7 @@ function Wall({ axis }: { axis: "back" | "left" }) {
     t.repeat.set(axis === "back" ? 1 : -1, 1);
     t.needsUpdate = true;
     // a little self-light keeps the walls cream (a softly lit room), not grey
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, emissive: theme.wall, emissiveMap: t, emissiveIntensity: axis === "back" ? 0.28 : 0.2 });
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, emissive: theme.wall, emissiveMap: t, emissiveIntensity: axis === "back" ? 0.3 : 0.32 });
   }, [axis]);
   const H = WALL_HEIGHT + SLAB_T;
   const y = -SLAB_T;
@@ -163,6 +163,12 @@ function WallFloorShade() {
   );
 }
 
+/** A woven doormat at the entrance, the road's first step. */
+function Doormat() {
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: rug("kilim"), roughness: 1 }), []);
+  return <RBox size={[1.3, 0.025, 0.8]} radius={0.01} material={mat} position={[ENTRANCE[0], 0.012, ENTRANCE[1]]} castShadow={false} />;
+}
+
 export function Room() {
   return (
     <group>
@@ -183,7 +189,7 @@ export function Room() {
         </group>
       ))}
       {/* entrance mat */}
-      <RBox size={[1.6, 0.025, 1.0]} radius={0.01} material={MAT().lavender} position={[ENTRANCE[0], 0.012, ENTRANCE[1]]} castShadow={false} />
+      <Doormat />
       <Html position={[ENTRANCE[0], 0.05, ENTRANCE[1] + 0.85]} center className="floor-tag" zIndexRange={[10, 0]}>
         Intrare
       </Html>

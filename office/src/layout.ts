@@ -96,7 +96,7 @@ export const DESKS: Record<CharacterId, DeskSpot> = {
   ana: { pos: [7.2, 4.4], rot: -Math.PI / 2, kind: "reception" },
   ioana: { pos: [3.2, 4.0], rot: BACK, kind: "desk" },
   radu: { pos: [-0.8, 4.0], rot: BACK, kind: "desk" },
-  victor: { pos: [-5.6, 1.6], rot: BACK - 0.5, kind: "desk" },
+  victor: { pos: [-5.6, 1.6], rot: BACK + 0.5, kind: "desk" },
   elena: { pos: [-2.6, -2.6], rot: BACK, kind: "desk" },
   andrei: { pos: [1.2, -2.6], rot: BACK, kind: "desk" },
   matei: { pos: [7.2, -6.0], rot: BACK, kind: "glass" },

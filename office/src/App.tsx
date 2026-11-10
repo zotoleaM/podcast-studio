@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { parseJsonl } from "./events/types";
 import { Office } from "./scene/Office";
+import { URL_FLAGS } from "./store/settings";
+import { QualityToggle } from "./ui/QualityToggle";
 import { useOffice } from "./store/agents";
 
 /** Jobs delivered before this one (mock, until the server keeps the history). */
@@ -11,6 +13,7 @@ export function App() {
   return (
     <main className="app">
       <Office />
+      {!URL_FLAGS.shot && <QualityToggle />}
     </main>
   );
 }

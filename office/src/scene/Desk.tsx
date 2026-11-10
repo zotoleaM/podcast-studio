@@ -1,5 +1,5 @@
 import { Html } from "@react-three/drei";
-import type * as THREE from "three";
+import * as THREE from "three";
 import type { CharacterId, DeskSpot } from "../layout";
 import { CHARACTER_COLORS, theme } from "../theme";
 import { Box, Cylinder, RBox } from "./Box";
@@ -69,7 +69,7 @@ export function DeskLamp({ position, flip = false }: { position: [number, number
       {/* the light pool on the desk top */}
       <mesh position={[0.2 * s, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={0.7}>
         <planeGeometry />
-        <meshBasicMaterial map={radialGlow()} color={theme.lampGlow} transparent opacity={0.45} depthWrite={false} />
+        <meshBasicMaterial map={radialGlow()} color={theme.lampGlow} transparent opacity={0.4} depthWrite={false} blending={THREE.AdditiveBlending} />
       </mesh>
     </group>
   );

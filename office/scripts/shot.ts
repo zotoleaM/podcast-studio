@@ -17,7 +17,9 @@ const { values: args } = parseArgs({
     quality: { type: "string", default: "high" },
     focus: { type: "string" },
     size: { type: "string", default: "1600x1000" },
-    timeout: { type: "string", default: "120000" },
+    timeout: { type: "string", default: "300000" },
+    /** extra query string, e.g. "ao=debug" */
+    extra: { type: "string" },
   },
 });
 
@@ -43,6 +45,7 @@ try {
 
   const params = new URLSearchParams({ preview: args.preview, quality: args.quality, shot: "1" });
   if (args.focus) params.set("focus", args.focus);
+  for (const [k, v] of new URLSearchParams(args.extra ?? "")) params.set(k, v);
   const url = `http://localhost:${port}/?${params}`;
   const t0 = Date.now();
   await page.goto(url);
@@ -50,7 +53,7 @@ try {
     timeout: Number(args.timeout),
   });
   const out = `${outDir}${args.name}.png`;
-  await page.screenshot({ path: out });
+  await page.screenshot({ path: out, timeout: Number(args.timeout) });
   console.log(`${out}  (${url}, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 } finally {
   await browser.close();
