@@ -1,0 +1,29 @@
+:root {
+  --bg: #f6f1e7;
+  --ink: #2b2620;
+  --muted: #7a7064;
+  --panel: #fffdf8;
+  --line: #e4dccd;
+  --accent: #c8874a;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+.placeholder {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  text-align: center;
+}
