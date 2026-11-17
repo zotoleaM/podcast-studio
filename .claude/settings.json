@@ -26,8 +26,7 @@
       "Read(./.env.test)",
       "Edit(./samples/**)",
       "Write(./samples/**)",
-      "Bash(rm -rf:*)",
-      "Bash(git push:*)"
+      "Bash(rm -rf:*)"
     ]
   },
   "hooks": {
