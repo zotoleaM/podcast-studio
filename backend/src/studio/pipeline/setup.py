@@ -67,6 +67,9 @@ CREATION_TIME_TOLERANCE_SECONDS = 2  # creation_time has a resolution of one sec
 LIKELY_SAME_RECORDING_GAP_SECONDS = 120
 CAMERA_COUNTER_MIN_DIGITS = 3
 GOPRO_NAME = re.compile(r"^(G[A-Z])(\d{2})(\d{4})$", re.IGNORECASE)
+# DJI_<start date-time>_<counter>_<lens>; the date changes with every file, so the counter orders
+# them. A copy suffix like "-004" or " 2" (Finder, exports) is ignored.
+DJI_NAME = re.compile(r"^(DJI)_\d{14}_(\d{4})_([A-Z])(?:[-_ ].*)?$", re.IGNORECASE)
 NUMBERED_NAME = re.compile(r"^(.*?)(\d+)$")
 DEFAULT_SPEAKER_COUNT = 2
 MAX_SPEAKER_COUNT_OPTION = 4
@@ -771,6 +774,9 @@ def _name_parts(path: str) -> tuple[str, int]:
     gopro = GOPRO_NAME.match(stem)
     if gopro:
         return f"{gopro.group(1)}:{gopro.group(3)}".upper(), int(gopro.group(2))
+    dji = DJI_NAME.match(stem)
+    if dji:
+        return f"{dji.group(1)}:{dji.group(3)}".upper(), int(dji.group(2))
     numbered = NUMBERED_NAME.match(stem)
     if numbered:
         return numbered.group(1), int(numbered.group(2))

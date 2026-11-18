@@ -430,6 +430,29 @@ def test_group_gopro_chapters_by_the_recording_number() -> None:
     ]
 
 
+def test_group_dji_files_by_the_counter_even_with_a_copy_suffix() -> None:
+    """Like ep02: the date in the name changes with every file, and a copy got "-004"."""
+    clips = [
+        video("DJI_20260607181118_0002_D.MP4", duration="258s", created="2026-06-07T15:11:20Z"),
+        video(
+            "DJI_20260607171252_0001_D-004.MP4", duration="3505.6s", created="2026-06-07T14:12:53Z"
+        ),
+    ]
+    groups = group_clips(clips, best_answer)
+    assert [[clip.path for clip in group] for group in groups] == [
+        ["DJI_20260607171252_0001_D-004.MP4", "DJI_20260607181118_0002_D.MP4"]
+    ]
+
+
+def test_group_keeps_two_dji_cameras_filming_together_apart() -> None:
+    """Like ep03: two DJI cameras started 8 s apart, so their files overlap."""
+    clips = [
+        video("DJI_20260830175907_0002_D.MP4", duration="422s", created="2026-08-30T14:59:07Z"),
+        video("DJI_20260830175915_0058_D.MP4", duration="417s", created="2026-08-30T14:59:15Z"),
+    ]
+    assert len(group_clips(clips, best_answer)) == 2
+
+
 def test_group_keeps_simultaneous_files_apart() -> None:
     clips = [video("cam1.mp4"), video("cam2.mp4")]
     assert len(group_clips(clips, best_answer)) == 2

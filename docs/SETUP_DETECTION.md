@@ -10,7 +10,7 @@ For each file in the episode folder, with `ffprobe`:
 - **timecode** (tag `timecode` from stream/format), `creation_time`, device model (tags `com.apple.quicktime.model`, `make`, etc.)
 
 ### Grouping into sources
-- **Cameras with split files** (4 GB / 12–30 min limit on many cameras, GoPro "chapters"): files with the same device/prefix and consecutive `creation_time` + duration form **a single source**, with several clips. Each clip is synced individually (this tolerates small gaps between files).
+- **Cameras with split files** (4 GB / 12–30 min limit on many cameras, GoPro "chapters"): files with the same device/prefix and consecutive `creation_time` + duration form **a single source** (the prefix is read per camera family: GoPro by recording number, DJI `DJI_<date-time>_<counter>_<lens>` without the date, which changes per file, and ignoring a copy suffix like `-004`), with several clips. Each clip is synced individually (this tolerates small gaps between files).
 - **External audio**: WAV/AIFF/MP3 files without video. A multichannel WAV = several tracks (one per channel).
 - What can't be grouped reliably → question (see §5), not a guess.
 - `episode.toml` can override anything: grouping, roles, mappings, offsets. In these documents that name means the episode's settings: `episodes/<ep>.toml` in the repo, where `<ep>` is the folder's name, or else `episode.toml` in the folder. The file in the repo wins as a whole, with a warning if both exist, because the original footage stays untouched. A change to either reruns the steps that read the source.
