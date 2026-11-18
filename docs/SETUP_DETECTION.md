@@ -26,7 +26,7 @@ For each file in the episode folder, with `ffprobe`:
 
 `audio_mode` is provisional in `setup`: it is detected from the files (number of tracks/channels), then confirmed from `episode.toml` or through a question (which track belongs to whom) and refined after diarization (`setup_refined.json`, §7).
 
-**Reference audio** (for transcription, sync and the sound in the FCPXML): mixdown from microphones > external recorder > the best-sounding camera. One sound is used for the whole episode and in all projects, with no change of source along the way. `reference_audio` in `episode.toml` overrides the choice, then `setup.reference_audio` in `studio.toml`. `HYBRID` with a mixdown warns (`HYBRID_REFERENCE`): whoever has no microphone is heard only as bleed.
+**Reference audio** (for transcription, sync and the sound in the FCPXML): mixdown from microphones > external recorder > the best-sounding camera. One sound is used for the whole episode and in all projects, with no change of source along the way. `reference_audio` in `episode.toml` overrides the choice, then `setup.reference_audio` in `studio.toml`. Exception for `HYBRID`: microphones miss whoever has none, so the reference is a recorder or a camera, if one exists that isn't itself holding the microphones (recorder first, otherwise the best-sounding of those cameras); the microphones stay for speaker detection (§3). With only microphones it stays a mixdown and warns (`HYBRID_REFERENCE`), since whoever has no microphone is heard only as bleed.
 
 **Among several cameras** (`pipeline/audio_quality.py`), `setup` decodes each camera's sound and measures it on 50 ms windows; the code is deterministic, the weights and limits are constants there:
 | Measure | How | Worth 0 → 1 | Weight |

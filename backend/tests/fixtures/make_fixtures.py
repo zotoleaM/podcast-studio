@@ -52,7 +52,7 @@ except ImportError:  # pragma: no cover - the script also runs with a bare inter
 
 
 # Bump to force every scenario to regenerate (generator logic or truth format changed).
-FIXTURES_VERSION = 5
+FIXTURES_VERSION = 7
 
 SR = 16_000  # audio sample rate of every device
 HERE = Path(__file__).resolve().parent
@@ -303,7 +303,7 @@ def _build_scenarios() -> dict[str, ScenarioSpec]:
                 cam("cam_wide", "1.5", "wide", wide3),
                 cam("cam_guest2", "4.0", "single", ["guest2"], "guest2"),
             ],
-            [mic_file("host", "0.75"), mic_file("guest", "3.1875")],
+            [mic_file("host", "0.75"), mic_file("guest", "3.9375")],
         )
     )
     specs.append(
@@ -838,9 +838,11 @@ def derive_expected(spec: ScenarioSpec) -> dict:
     else:
         label = "B"
 
-    if mic_speakers:
+    # HYBRID: microphones miss whoever has none, so a sound that hears the whole room goes first.
+    room_recorder = any(all(ch.kind != "mic" for ch in a.channels) for a in spec.audio_files)
+    if mic_speakers and audio_mode != "HYBRID":
         reference_kind = "mic"
-    elif spec.audio_files:
+    elif room_recorder:
         reference_kind = "recorder"
     else:
         reference_kind = "camera"
