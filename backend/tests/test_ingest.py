@@ -27,6 +27,8 @@ if str(FIXTURES_DIR) not in sys.path:
 from make_fixtures import SCENARIOS
 
 ALL_SCENARIOS = sorted(SCENARIOS)
+
+pytestmark = pytest.mark.media
 # The message each warning code leaves in the event log.
 WARNING_TEXT = {
     "CAMERA_EXCLUDED": "exclud",

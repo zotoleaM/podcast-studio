@@ -11,6 +11,8 @@ from studio import media
 from studio.media import MediaError
 from studio.timeutil import parse_time
 
+pytestmark = pytest.mark.media
+
 
 def ffmpeg(*arguments: str) -> None:
     subprocess.run(["ffmpeg", "-v", "error", "-y", *arguments], check=True)

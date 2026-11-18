@@ -569,13 +569,88 @@ def test_two_mics_for_three_speakers_is_hybrid() -> None:
     assert [speaker.mic for speaker in setup.speakers] == ["m1.wav", "m2.wav", None]
 
 
-def test_hybrid_reference_from_microphones_warns_about_who_has_none() -> None:
+def hybrid_episode() -> EpisodeConfig:
+    return EpisodeConfig(
+        speakers=[
+            EpisodeSpeaker(id="x", mic="m1.wav"),
+            EpisodeSpeaker(id="y", mic="m2.wav"),
+            EpisodeSpeaker(id="z"),
+        ]
+    )
+
+
+def test_hybrid_reference_prefers_the_recorder_over_the_camera() -> None:
+    clips = [video("a.mp4"), audio("m1.wav"), audio("m2.wav"), audio("zoom.wav")]
+    setup, _ = detect(clips, hybrid_episode())
+    assert setup.audio_mode == "HYBRID"
+    assert setup.reference_audio == "zoom"
+    assert "HYBRID_REFERENCE" not in codes(setup)
+
+
+def test_hybrid_reference_uses_the_camera_when_there_is_no_recorder() -> None:
+    setup, _ = detect([video("a.mp4"), audio("m1.wav"), audio("m2.wav")], hybrid_episode())
+    assert setup.reference_audio == "a"
+    assert "HYBRID_REFERENCE" not in codes(setup)
+    # the microphones stay assigned, for speaker detection
+    assert [speaker.mic for speaker in setup.speakers] == ["m1.wav", "m2.wav", None]
+
+
+def test_hybrid_with_only_microphones_keeps_the_mixdown_and_warns() -> None:
+    setup, _ = detect([audio("m1.wav"), audio("m2.wav")], hybrid_episode())
+    assert setup.reference_audio == "mixdown"
+    assert "HYBRID_REFERENCE" in codes(setup)
+
+
+def test_hybrid_camera_without_sound_does_not_count_as_a_reference() -> None:
+    clips = [video("a.mp4", has_audio=False, timecode=None), audio("m1.wav"), audio("m2.wav")]
+    setup, _ = detect(clips, hybrid_episode())
+    assert setup.reference_audio == "mixdown"
+    assert "HYBRID_REFERENCE" in codes(setup)
+
+
+def test_hybrid_recorder_whose_channels_are_the_mics_is_only_microphones() -> None:
+    episode = EpisodeConfig(
+        speakers=[
+            EpisodeSpeaker(id="x", mic="rec.wav#1"),
+            EpisodeSpeaker(id="y", mic="rec.wav#2"),
+            EpisodeSpeaker(id="z"),
+        ]
+    )
+    setup, _ = detect([audio("rec.wav", channels=2, independent=True)], episode)
+    assert setup.reference_audio == "rec"
+    assert "HYBRID_REFERENCE" in codes(setup)
+
+
+def test_hybrid_prefers_the_camera_over_a_recorder_that_only_holds_the_mics() -> None:
+    episode = EpisodeConfig(
+        speakers=[
+            EpisodeSpeaker(id="x", mic="rec.wav#1"),
+            EpisodeSpeaker(id="y", mic="rec.wav#2"),
+            EpisodeSpeaker(id="z"),
+        ]
+    )
+    clips = [video("a.mp4"), audio("rec.wav", channels=2, independent=True)]
+    setup, _ = detect(clips, episode)
+    assert setup.reference_audio == "a"
+
+
+def test_hybrid_mixdown_chosen_in_the_config_still_warns() -> None:
+    config = StudioConfig()
+    config.setup.reference_audio = "mixdown"
     setup, _ = detect(
-        [video("a.mp4"), audio("m1.wav"), audio("m2.wav")],
-        EpisodeConfig(speakers=speakers("a", "b", "c")),
+        [video("a.mp4"), audio("m1.wav"), audio("m2.wav")], hybrid_episode(), config=config
     )
     assert setup.reference_audio == "mixdown"
     assert "HYBRID_REFERENCE" in codes(setup)
+
+
+def test_per_mic_keeps_the_mixdown() -> None:
+    episode = EpisodeConfig(
+        speakers=[EpisodeSpeaker(id="x", mic="m1.wav"), EpisodeSpeaker(id="y", mic="m2.wav")]
+    )
+    setup, _ = detect([video("a.mp4"), audio("m1.wav"), audio("m2.wav")], episode)
+    assert setup.reference_audio == "mixdown"
+    assert "HYBRID_REFERENCE" not in codes(setup)
 
 
 def test_mic_in_toml_is_not_asked_and_may_point_at_a_channel() -> None:

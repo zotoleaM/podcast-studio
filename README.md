@@ -20,6 +20,7 @@ uv run studio run <folder> --job test --yes    # answer questions automatically
 uv run studio step setup --job test --source <folder>
 uv run studio step ingest --job test           # the job remembers its folder
 uv run pytest -q                               # the first run generates the synthetic matrix (about 90 s)
+uv run pytest -q -m "not slow and not media"   # no media files: a few seconds, what the post-edit hook runs
 ```
 - `setup` probes every media file and works out the sources (split files included), the audio × video mode, the capabilities and the limits: `inventory.json`, `setup.json`. What it can't tell, it asks; `episode.toml` can answer in advance.
 - `ingest` makes CFR copies of VFR clips, writes the reference audio and syncs each clip by timecode, sound or manual offset, measuring drift and coverage gaps: `media/`, `audio.wav`, `sync.json`.

@@ -36,6 +36,8 @@ import make_fixtures
 
 ALL = sorted(make_fixtures.SCENARIOS)
 
+pytestmark = pytest.mark.media
+
 
 def probe(path: Path) -> dict:
     out = subprocess.run(

@@ -174,8 +174,8 @@ class _Detection:
         video_mode = classify_video([source.shows for source in usable], names)
         capabilities = self._capabilities(usable, names, video_mode)
         self._limit_warnings(usable, names, audio_mode, video_mode, capabilities)
-        reference = self._reference_audio(sources)
-        if audio_mode == "HYBRID" and reference == MIXDOWN:
+        reference = self._reference_audio(sources, speakers, audio_mode)
+        if audio_mode == "HYBRID" and self._reference_is_only_mics(reference, sources, speakers):
             self._warn(
                 "HYBRID_REFERENCE",
                 "Referința vine din microfoane: cine n-are microfon se aude slab în ea.",
@@ -459,7 +459,9 @@ class _Detection:
 
     # --- reference, capabilities, limits ---
 
-    def _reference_audio(self, sources: list[Source]) -> str | None:
+    def _reference_audio(
+        self, sources: list[Source], speakers: list[Speaker], audio_mode: AudioMode
+    ) -> str | None:
         with_audio = [
             source for source in sources if source.has_audio and source.excluded_reason is None
         ]
@@ -471,6 +473,12 @@ class _Detection:
         if not with_audio:
             self._warn("NO_AUDIO", "Nicio sursă nu are sunet: nu pot sincroniza nici transcrie.")
             return None
+        if audio_mode == "HYBRID":
+            # Microphones miss whoever has none, so a sound that hears the whole room goes first.
+            room = [s for s in with_audio if not self._carries_microphones(s, speakers)]
+            if room:
+                recorders = [source for source in room if source.kind == "recorder"]
+                return max(recorders or room, key=self._reference_rank).id
         mics = [source for source in with_audio if source.kind == "mic"]
         if len(mics) >= 2:
             return MIXDOWN
@@ -479,6 +487,19 @@ class _Detection:
         recorders = [source for source in with_audio if source.kind == "recorder"]
         pool = recorders or with_audio
         return max(pool, key=self._reference_rank).id
+
+    def _carries_microphones(self, source: Source, speakers: list[Speaker]) -> bool:
+        """A source that is itself a speaker's microphone, also when only one of its channels is."""
+        used = {speaker.mic.partition("#")[0] for speaker in speakers if speaker.mic}
+        return source.kind == "mic" or any(path in used for path in source.clips)
+
+    def _reference_is_only_mics(
+        self, reference: str | None, sources: list[Source], speakers: list[Speaker]
+    ) -> bool:
+        if reference == MIXDOWN:
+            return True
+        chosen = next((source for source in sources if source.id == reference), None)
+        return chosen is not None and self._carries_microphones(chosen, speakers)
 
     def _reference_rank(self, source: Source) -> Fraction:
         """Total duration, with a penalty if its files have a real gap: its timing is uncertain."""

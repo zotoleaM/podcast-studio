@@ -26,7 +26,7 @@ For each file in the episode folder, with `ffprobe`:
 
 `audio_mode` is provisional in `setup`: it is detected from the files (number of tracks/channels), then confirmed from `episode.toml` or through a question (which track belongs to whom) and refined after diarization (`setup_refined.json`, §7).
 
-**Reference audio** (for transcription, sync and the sound in the FCPXML): mixdown from microphones > external recorder > camera (configurable). The chosen sound is the one used in all projects. Among cameras: the longest, and one with a real gap between its files counts half, because its timing is uncertain. `HYBRID` with a mixdown warns (`HYBRID_REFERENCE`): whoever has no microphone is heard only as bleed.
+**Reference audio** (for transcription, sync and the sound in the FCPXML): mixdown from microphones > external recorder > camera (configurable). The chosen sound is the one used in all projects. Among cameras: the longest, and one with a real gap between its files counts half, because its timing is uncertain. Exception for `HYBRID`: microphones miss whoever has none, so the reference is a recorder or a camera, if one exists that isn't itself holding the microphones (recorder first); the microphones stay for speaker detection (§3). With only microphones it stays a mixdown and warns (`HYBRID_REFERENCE`), since whoever has no microphone is heard only as bleed.
 
 ### Video axis → how we choose the shots
 | Mode | When | Strategy |
