@@ -4,6 +4,7 @@ Nothing here rewrites setup.json: what can only be known now (a camera whose sou
 coverage gaps, drift) goes to sync.json and to warnings.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import pairwise
@@ -43,6 +44,8 @@ MIN_GAP = Fraction(1, 2)
 MIN_LEADING_GAP_WARNING = Fraction(30)
 MIN_OTHER_GAP_WARNING = Fraction(2)
 BYTES_PER_MEGABYTE = 1024 * 1024
+# A join between two files of the reference is measured on this much sound on each side of it.
+JOIN_CHECK_SECONDS = 60
 
 
 @dataclass
@@ -82,6 +85,8 @@ class _Ingest:
     offsets: dict[str, Fraction] = field(default_factory=dict)
     methods: dict[str, ClipSyncMethod] = field(default_factory=dict)
     drift_seconds: dict[str, list[Fraction]] = field(default_factory=dict)
+    # Reference members whose joins between files were all measured on another source's sound.
+    measured_layouts: set[str] = field(default_factory=set)
 
     def run(self) -> None:
         cfr_copies = self._make_cfr_copies()
@@ -170,7 +175,7 @@ class _Ingest:
         self, members: list[Source]
     ) -> tuple[dict[str, Fraction], set[str], list[tuple[Fraction, np.ndarray]]] | None:
         """Where each member sits relative to the first sample of the earliest one."""
-        layouts = {member.id: self._layout(member) for member in members}
+        layouts = {member.id: self._reference_layout(member, members) for member in members}
         anchor = max(members, key=lambda member: self._total_duration(member))
         rate = self.ctx.config.setup.sync_sample_rate
         anchor_samples = _render(self.ctx.source, self.clips, anchor, layouts[anchor.id], rate)
@@ -199,7 +204,7 @@ class _Ingest:
                 self.ctx.source, self.clips, member, layouts[member.id], REFERENCE_RATE
             )
             tracks.append((start, samples))
-            if self._has_gap(member):
+            if self._has_gap(member) and member.id not in self.measured_layouts:
                 self._warn(f"{member.id} are o pauză între fișiere: poziția ei e aproximativă.")
         return positions, {member.id for member in included}, tracks
 
@@ -214,6 +219,80 @@ class _Ingest:
             layout[path] = position
             position += parse_time(clip.duration)
         return layout
+
+    def _reference_layout(self, member: Source, members: list[Source]) -> dict[str, Fraction]:
+        """The layout of a reference member, with each join between its files measured by sound.
+
+        creation_time places a file only within a couple of seconds, and nothing else on the
+        timeline can check the reference against itself. So the end of one file and the start of
+        the next are both found in another source's sound; on so short a stretch, that source's
+        own drift doesn't matter. Where no source hears the join, creation_time stays, with a
+        warning, unless there is no other source at all to be out of sync with.
+        """
+        layout = self._layout(member)
+        if len(member.clips) < 2:
+            return layout
+        member_ids = {m.id for m in members}
+        others = [
+            source
+            for source in self.setup.sources
+            if source.id not in member_ids and source.excluded_reason is None
+        ]
+        if not others:
+            return layout
+        helpers = [path for source in others if source.has_audio for path in source.clips]
+        rate = self.ctx.config.setup.sync_sample_rate
+        decoded: dict[str, np.ndarray] = {}
+
+        def audio(path: str) -> np.ndarray:
+            if path not in decoded:
+                decoded[path] = media.decode_audio(self.ctx.source / path, rate)
+            return decoded[path]
+
+        measured = {member.clips[0]: layout[member.clips[0]]}
+        all_measured = True
+        for earlier, later in pairwise(member.clips):
+            # A generator: a helper is decoded only if the ones before it didn't hear the join.
+            step = self._measured_step(audio(earlier), audio(later), (audio(h) for h in helpers))
+            if step is None:
+                all_measured = False
+                step = layout[later] - layout[earlier]
+                self._warn(
+                    f"{member.id}: nu pot verifica după sunet unde începe {later}. Îl pun după "
+                    "ora fișierului: poziția e aproximativă (câteva secunde)."
+                )
+            else:
+                expected = (
+                    layout[later] - layout[earlier] - parse_time(self.clips[earlier].duration)
+                )
+                found = step - parse_time(self.clips[earlier].duration)
+                self._log(
+                    f"{member.id}: {later} începe la {float(found):+.3f} s după fișierul dinainte "
+                    f"(măsurat după sunet; ora fișierului spunea {float(expected):+.0f} s)."
+                )
+            measured[later] = measured[earlier] + step
+        if all_measured:
+            self.measured_layouts.add(member.id)
+        return measured
+
+    def _measured_step(
+        self, earlier: np.ndarray, later: np.ndarray, helpers: Iterable[np.ndarray]
+    ) -> Fraction | None:
+        """How far after the start of `earlier` the start of `later` falls, from a helper's sound."""
+        rate = self.ctx.config.setup.sync_sample_rate
+        size = JOIN_CHECK_SECONDS * rate
+        tail_start = max(0, len(earlier) - size)
+        tail, head = earlier[tail_start:], later[:size]
+        if not len(tail) or not len(head):
+            return None
+        for helper in helpers:
+            if not len(helper):
+                continue
+            tail_found = align_clip(tail, helper, rate)
+            head_found = align_clip(head, helper, rate) if tail_found else None
+            if tail_found is not None and head_found is not None:
+                return head_found.offset - (tail_found.offset - Fraction(tail_start, rate))
+        return None
 
     def _has_gap(self, source: Source) -> bool:
         clips = [self.clips[path] for path in source.clips]

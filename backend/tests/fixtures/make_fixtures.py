@@ -52,7 +52,7 @@ except ImportError:  # pragma: no cover - the script also runs with a bare inter
 
 
 # Bump to force every scenario to regenerate (generator logic or truth format changed).
-FIXTURES_VERSION = 7
+FIXTURES_VERSION = 9
 
 SR = 16_000  # audio sample rate of every device
 HERE = Path(__file__).resolve().parent
@@ -350,6 +350,27 @@ def _build_scenarios() -> dict[str, ScenarioSpec]:
                 ),
                 cam("cam_guest", "4.0", "single", ["guest"], "guest"),
             ],
+        )
+    )
+    # The second file starts 0.25 s after the first ends, but creation_time (whole seconds) shows
+    # them back to back, like the two files of ep02's DJI camera: only the sound can place it.
+    specs.append(
+        _two_cams(
+            "split_hidden_gap",
+            cameras=[
+                CameraSpec(
+                    "cam_wide",
+                    [
+                        ClipSpec("C0001.MP4", S("1.5"), S("14")),
+                        ClipSpec("C0002.MP4", S("15.75"), S("14.25")),
+                    ],
+                    "wide",
+                    ["host", "guest"],
+                    [Ch("mix")],
+                ),
+                cam("cam_guest", "4.0", "single", ["guest"], "guest"),
+            ],
+            reference_audio="cam_wide",  # the split camera has to be the reference
         )
     )
     guest_short = cam("cam_guest", "4.0", "single", ["guest"], "guest")

@@ -185,3 +185,24 @@ def test_coverage_gaps_handles_overlaps_and_unsorted_spans() -> None:
 
 def test_coverage_gaps_with_no_coverage_is_the_whole_timeline() -> None:
     assert coverage_gaps([], Fraction(20), min_gap=Fraction(1)) == [(Fraction(0), Fraction(20))]
+
+
+def test_rejects_a_match_whose_ends_disagree_more_than_any_clock_drifts(
+    scene: np.ndarray,
+) -> None:
+    """Ends 0.3 s apart over 40 s (0.75 %) can't be a clock: real ones drift by ~50 ppm."""
+    first = scene[3 * RATE : 23 * RATE]
+    second = scene[int(23.3 * RATE) : int(43.3 * RATE)]
+    clip = heard_by_device(np.concatenate([first, second]), seed=2)
+    assert align_clip(clip, scene, RATE) is None
+
+
+def test_keeps_the_strongest_drift_a_clock_can_have(scene: np.ndarray) -> None:
+    """0.1 s over 40 s (0.25 %): more than any real clock, still under the limit, so kept."""
+    first = scene[3 * RATE : 23 * RATE]
+    second = scene[int(23.1 * RATE) : int(43.1 * RATE)]
+    clip = heard_by_device(np.concatenate([first, second]), seed=2)
+    result = align_clip(clip, scene, RATE)
+    assert result is not None
+    assert result.drift_seconds is not None
+    assert abs(result.offset - 3) < FRAME_30

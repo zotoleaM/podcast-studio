@@ -242,6 +242,43 @@ def test_a_split_camera_is_synced_clip_by_clip(ingested: Callable[[str], Result]
     )
 
 
+def test_a_join_in_the_reference_is_placed_by_its_sound(ingested: Callable[[str], Result]) -> None:
+    """creation_time shows the two files back to back; the sound finds the 0.25 s between them."""
+    result = ingested("split_hidden_gap")
+    assert result.setup.reference_audio == "cam_wide"
+    offsets = offset_by_clip(result)
+    found = offsets["C0002.MP4"] - offsets["C0001.MP4"]
+    assert abs(found - Fraction(57, 4)) < Fraction(1, 30)  # 14 s of file + 0.25 s
+    assert not any("aproximativ" in warning for warning in result.warnings)
+
+
+def test_a_join_nobody_else_hears_is_placed_by_the_file_time_with_a_warning(
+    make_scenario: Callable[[str], Scenario], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from studio.pipeline import ingest
+
+    monkeypatch.setattr(ingest._Ingest, "_measured_step", lambda *_: None)
+    scenario = make_scenario("split_hidden_gap")
+    bus = EventBus.for_file("split_hidden_gap", tmp_path / "events.jsonl")
+    config = StudioConfig()
+    ctx = JobContext(
+        job_id="split_hidden_gap",
+        work_dir=tmp_path,
+        source=scenario.episode,
+        episode=load_episode(scenario.episode),
+        config=config,
+        emit=bus.emit,
+        ask=Approvals(tmp_path, bus, config, yes=True).ask,
+    )
+    steps = [SetupStep(), IngestStep()]
+    run_single_step(ctx, steps, "setup")
+    run_single_step(ctx, steps, "ingest")
+    warnings = [e.message for e in read_events(tmp_path / "events.jsonl") if e.type == "warning"]
+    assert any("C0002.MP4" in w and "aproximativă" in w for w in warnings)
+    sync = Sync.model_validate_json((tmp_path / "sync.json").read_text("utf-8"))
+    assert {key.partition("/")[2] for key in sync.offsets} >= {"C0001.MP4", "C0002.MP4"}
+
+
 def test_the_camera_that_stops_early_has_its_gap_recorded(
     ingested: Callable[[str], Result],
 ) -> None:

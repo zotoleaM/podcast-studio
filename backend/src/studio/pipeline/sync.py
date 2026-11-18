@@ -6,6 +6,7 @@ fix the exact sample near both ends of the clip, which also measures the drift b
 
 A match is accepted on either kind of evidence: an envelope peak that stands out on its own, which
 needs a long enough clip, or a strong waveform correlation, which a short clip can still reach.
+Either way, a match whose two ends imply more drift than any real clock has is rejected.
 """
 
 import re
@@ -37,6 +38,9 @@ MIN_FINE_PEAK = 6.0
 CONFIRMING_FINE_CORRELATION = 0.3
 # Below this distance between the two measurements, a drift value would be mostly noise.
 MIN_DRIFT_BASELINE_SECONDS = 5.0
+# Real clocks drift by tens of parts per million; a match whose ends disagree by more than this is a
+# false one (ep02: a file that didn't overlap the reference "matched" with 0.7 % drift).
+MAX_DRIFT_RATIO = Fraction(5, 1000)
 
 TIMECODE_PATTERN = re.compile(r"^(\d{1,2}):(\d{2}):(\d{2})([:;.,])(\d{2,3})$")
 DROP_FRAME_SEPARATORS = {";", ",", "."}
@@ -68,8 +72,16 @@ def align_clip(clip: np.ndarray, reference: np.ndarray, rate: int) -> ClipAlignm
             if (point := _first_fine_point(clip, reference, rate, rough, region)) is not None
         ]
         if strong or any(point.strength >= CONFIRMING_FINE_CORRELATION for point in points):
-            return _alignment_from_points(points, rough, len(clip), rate)
+            alignment = _alignment_from_points(points, rough, len(clip), rate)
+            if _plausible_drift(alignment, len(clip), rate):
+                return alignment
     return None
+
+
+def _plausible_drift(alignment: ClipAlignment, clip_length: int, rate: int) -> bool:
+    if alignment.drift_seconds is None or clip_length == 0:
+        return True
+    return abs(alignment.drift_seconds) <= MAX_DRIFT_RATIO * Fraction(clip_length, rate)
 
 
 def drift_in_frames(drift_seconds: Fraction | None, fps: Fraction) -> float | None:
