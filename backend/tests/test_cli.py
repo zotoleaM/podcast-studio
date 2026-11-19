@@ -1,6 +1,7 @@
 """End to end through the CLI. STUDIO_ROOT keeps everything inside a temporary folder."""
 
 import hashlib
+import json
 import os
 import pty
 import select
@@ -485,3 +486,39 @@ def test_changing_the_settings_in_the_repo_reruns_setup(root: Path, tmp_path: Pa
 
     settings.unlink()
     assert "rezultatul e la zi" not in runner.invoke(app, command).output
+
+
+def bound_to_a_folder_that_is_gone(root: Path, tmp_path: Path) -> Path:
+    """A job made on one computer, its work/ copied to another where the footage isn't."""
+    folder = make_folder(tmp_path)
+    for name in ("setup", "ingest"):
+        result = runner.invoke(app, ["step", name, "--job", "ep", "--source", str(folder)])
+        assert result.exit_code == 0, result.output
+    folder.rmdir()
+    return folder
+
+
+def test_a_step_that_reads_only_work_runs_without_the_footage(root: Path, tmp_path: Path) -> None:
+    folder = bound_to_a_folder_that_is_gone(root, tmp_path)
+
+    result = runner.invoke(app, ["step", "transcribe", "--job", "ep"])
+
+    assert result.exit_code == 0, result.output
+    assert "nu e pe acest calculator" in result.output
+    assert str(folder) in result.output
+    events = [json.loads(line) for line in (root / "work" / "ep" / "events.jsonl").open()]
+    warnings = [e["message"] for e in events if e["type"] == "warning"]
+    # Its settings can't be read here: the warning says where to put them.
+    assert any("episodes/episode.toml" in message for message in warnings)
+    assert (root / "work" / "ep" / "transcript.json").exists()
+    job = json.loads((root / "work" / "ep" / "job.json").read_text("utf-8"))
+    assert job["source"] == str(folder)  # still bound to the same folder
+
+
+def test_a_step_that_reads_the_footage_still_needs_it(root: Path, tmp_path: Path) -> None:
+    bound_to_a_folder_that_is_gone(root, tmp_path)
+
+    result = runner.invoke(app, ["step", "setup", "--job", "ep"])
+
+    assert result.exit_code != 0
+    assert "nu există" in result.output

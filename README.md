@@ -39,6 +39,7 @@ uv run pytest -q -m slow                       # the real WhisperX on a fragment
 - One placeholder step asks a real question in the terminal. Without a terminal and without `--yes`, the job stops with a clear message instead of deciding for you.
 - Finished steps are skipped on a rerun (`--force` runs them again), and a saved answer isn't asked twice.
 - A job stays bound to its folder: to run on another folder, use another `--job` or delete `work/<job>/`.
+- A step that reads only `work/` (`transcribe`) also runs on a computer where the footage isn't: copy `work/<job>/` there without `cache/`, run `studio step transcribe --job <job>`, and bring back `cache/transcribe/`. On the first computer the same step then finds the result in the cache. Episode settings needed there (the glossary) belong in `episodes/<ep>.toml`, which travels with the repo.
 
 ## Quick start
 Ubuntu:

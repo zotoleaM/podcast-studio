@@ -77,15 +77,21 @@ def step(
     names = [candidate.name for candidate in steps]
     if name not in names:
         _usage_error(f"Pas necunoscut: {name}. Pași: {', '.join(names)}")
-    ctx = _build_context(job, source, yes=yes)
+    # A step that reads only work/ (transcribe, diarize...) runs on another machine too, where
+    # the footage isn't: audio.wav is enough to transcribe on a computer with more memory.
+    needs_source = next(candidate for candidate in steps if candidate.name == name).reads_source
+    ctx = _build_context(job, source, yes=yes, needs_source=needs_source)
+    watched = [ctx.work_dir, ctx.source] if needs_source else [ctx.work_dir]
     try:
-        with _stop_if_disk_disappears(ctx.work_dir, ctx.source):
+        with _stop_if_disk_disappears(*watched):
             run_single_step(ctx, steps, name, force=force)
     except JobFailed as exc:
         _fail(ctx, exc)
 
 
-def _build_context(job: str, source: Path | None, *, yes: bool) -> JobContext:
+def _build_context(
+    job: str, source: Path | None, *, yes: bool, needs_source: bool = True
+) -> JobContext:
     """Validate everything first, so that a refused command leaves nothing in work/."""
     if not re.fullmatch(JOB_ID_PATTERN, job):
         _usage_error(f"--job invalid: {job!r}. Sunt permise litere, cifre, _ și -.")
@@ -98,7 +104,7 @@ def _build_context(job: str, source: Path | None, *, yes: bool) -> JobContext:
         _stop_if_disk_missing(work_dir)
         if source is not None:
             _stop_if_disk_missing(source)
-        resolved = _resolve_source(work_dir, job, source)
+        resolved = _resolve_source(work_dir, job, source, needs_source=needs_source)
         episode = load_episode(resolved, root)
     except ConfigError as exc:
         typer.echo(f"Configurație invalidă: {exc}", err=True)
@@ -109,7 +115,18 @@ def _build_context(job: str, source: Path | None, *, yes: bool) -> JobContext:
     bus = EventBus.for_file(job, work_dir / "events.jsonl", sinks=[_print_event])
     approvals = Approvals(work_dir, bus, config, yes=yes, output_fn=typer.echo)
     settings = episode_file(resolved, root)
-    if settings.parent != resolved and (resolved / EPISODE_FILE).exists():
+    if not resolved.is_dir():
+        # Messages stay short (MESSAGE_MAX_LENGTH), so the path goes to the terminal only.
+        typer.echo(f"Folderul episodului lipsește aici: {resolved}", err=True)
+        bus.emit("manager", "log", "Folderul episodului nu e pe acest calculator: rulez fără el.")
+        if settings.parent == resolved:
+            bus.emit(
+                "manager",
+                "warning",
+                f"Nu văd {EPISODE_FILE} din folder: pune setările în "
+                f"episodes/{resolved.name}.toml.",
+            )
+    elif settings.parent != resolved and (resolved / EPISODE_FILE).exists():
         bus.emit(
             "manager",
             "warning",
@@ -127,10 +144,13 @@ def _build_context(job: str, source: Path | None, *, yes: bool) -> JobContext:
     )
 
 
-def _resolve_source(work_dir: Path, job: str, source: Path | None) -> Path:
+def _resolve_source(
+    work_dir: Path, job: str, source: Path | None, *, needs_source: bool = True
+) -> Path:
     """The episode folder, keeping each job bound to one folder.
 
-    Otherwise the cache would serve the results of one folder for another.
+    Otherwise the cache would serve the results of one folder for another. A step that doesn't
+    read the folder keeps the job's folder even where it doesn't exist (another computer).
     """
     info_path = work_dir / "job.json"
     bound = None
@@ -140,6 +160,8 @@ def _resolve_source(work_dir: Path, job: str, source: Path | None) -> Path:
         if bound is None:
             _usage_error(f"Jobul {job} nu are încă un folder: folosește --source.")
         source = bound
+        if not needs_source and not source.is_dir():
+            return source
         _stop_if_disk_missing(source)
     resolved = source.expanduser().resolve()
     if not resolved.is_dir():
