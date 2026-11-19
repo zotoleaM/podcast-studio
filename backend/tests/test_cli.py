@@ -5,6 +5,7 @@ import json
 import os
 import pty
 import select
+import shutil
 import subprocess
 import sys
 import time
@@ -17,6 +18,7 @@ from typer.testing import CliRunner
 from studio.cli import app
 
 runner = CliRunner()
+REPO_PRESETS = Path(__file__).resolve().parents[2] / "presets"
 ReadEvents = Callable[[Path], list[dict]]
 
 
@@ -24,6 +26,7 @@ ReadEvents = Callable[[Path], list[dict]]
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     project = tmp_path / "project"
     project.mkdir()
+    shutil.copytree(REPO_PRESETS, project / "presets")  # part of the repo, like config/
     monkeypatch.setenv("STUDIO_ROOT", str(project))
     return project
 
@@ -522,3 +525,54 @@ def test_a_step_that_reads_the_footage_still_needs_it(root: Path, tmp_path: Path
 
     assert result.exit_code != 0
     assert "nu există" in result.output
+
+
+# --- subtitles ---
+
+
+def test_run_writes_captions_even_without_anything_to_transcribe(
+    root: Path, tmp_path: Path
+) -> None:
+    folder = make_folder(tmp_path)
+    result = runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"])
+    assert result.exit_code == 0, result.output
+    job = root / "work" / "test"
+    assert '"preset": "bold-pop"' in (job / "captions.json").read_text(encoding="utf-8")
+    assert (job / "out" / "captions.srt").read_text(encoding="utf-8") == ""
+    assert not (job / "dummy" / "captions.json").exists()
+
+
+def test_the_subtitle_preset_from_the_cli_wins(root: Path, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path)
+    (root / "episodes").mkdir()
+    (root / "episodes" / "episode.toml").write_text('subtitle_preset = "karaoke"\n', "utf-8")
+    command = ["run", str(folder), "--job", "test", "--yes"]
+    assert runner.invoke(app, command).exit_code == 0
+    captions = root / "work" / "test" / "captions.json"
+    assert '"preset": "karaoke"' in captions.read_text(encoding="utf-8")
+    # a different preset makes the captions again, without --force
+    result = runner.invoke(app, [*command, "--subtitle-preset", "clean"])
+    assert result.exit_code == 0, result.output
+    assert '"preset": "clean"' in captions.read_text(encoding="utf-8")
+
+
+def test_an_unknown_subtitle_preset_is_refused_and_creates_nothing(
+    root: Path, tmp_path: Path
+) -> None:
+    folder = make_folder(tmp_path)
+    command = ["run", str(folder), "--job", "test", "--subtitle-preset", "neon"]
+    result = runner.invoke(app, command)
+    assert result.exit_code != 0
+    assert "Presetare necunoscută: neon" in result.output
+    assert "bold-pop, clean, karaoke" in result.output
+    assert not (root / "work" / "test").exists()
+
+
+def test_a_single_captions_step_takes_the_preset_too(root: Path, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path)
+    assert runner.invoke(app, ["run", str(folder), "--job", "test", "--yes"]).exit_code == 0
+    command = ["step", "captions", "--job", "test", "--subtitle-preset", "clean"]
+    result = runner.invoke(app, command)
+    assert result.exit_code == 0, result.output
+    captions = root / "work" / "test" / "captions.json"
+    assert '"preset": "clean"' in captions.read_text(encoding="utf-8")

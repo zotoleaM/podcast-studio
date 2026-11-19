@@ -23,7 +23,7 @@ Agent: `captioner` (**Sorina**). Runs after `diarizer`/`vision` (it needs the tr
 - `transcript.json` (written by `transcribe`) allows words with no duration and small overlaps, as alignment gives them. The captioner puts the words in order, starts an overlapping word where the previous one ends, and joins a word left with no duration to the previous one („da da”); how many it fixed goes in a `log`.
 - `captions.json`: `preset` and the cards `{start, end, speaker, words: [{text, start, end, line}]}`. A card lasts from its first word to its last.
 - Glossary: a term is compared without case, diacritics and spaces with 1–3 consecutive words (never over punctuation); similarity ≥ 0.85 and at most a fifth of the length in difference. Terms of up to 4 letters must match exactly ("LSAC", not "las"). Joined words take the start of the first and the end of the last; a term of two words ("Final Cut") stays a single unit on the card.
-- Fillers: the words in `subtitles.fillers`, with every letter allowed to stretch ("ăă" also catches "ăăăă").
+- Fillers: the words in `subtitles.fillers`, with every letter allowed to stretch ("ăă" also catches "ăăăă"); a filler's punctuation ("deci ăă, bine") moves to the word before it, so the card still ends there.
 - Speaker of a word: the turn it overlaps most; a tie goes to the turn that started last (a short „da” inside someone else's long turn). Outside every turn: the nearest turn up to 1 s away, else nobody. Without turns at all (`strategy = "none"`), the cards split only by pauses, punctuation and size, with a `warning`.
 - A word longer than `max_chars_per_line` gets a card of its own, with a `warning`.
 - LLM proofreading: a correction is refused if its index is out of range, it repeats an index, it is empty, or it changes the number of words. Until `llm.py` exists, `llm_proofread = true` only gives a `warning`.
@@ -32,7 +32,7 @@ Agent: `captioner` (**Sorina**). Runs after `diarizer`/`vision` (it needs the tr
 A preset describes the style once; it is translated into ASS (for MP4) and into the Motion title parameters (for FCP).
 Fields: `name`, `font`, `font_size`, `bold`, `text_color`, `active_color`, `outline_color`, `outline_width`, `shadow`, `uppercase`, `position` (`bottom`/`center`/`lower-third`), `margin_v`, `words_per_card`, `max_chars_per_line`, `max_lines`, `animation` (`none`/`fade`/`pop`/`karaoke`/`word-by-word`).
 Colors are written in the config as hex `#RRGGBB`; the conversion to ASS (`&H00BBGGRR`) and to FCP (`"r g b a"` 0–1) is done in code, with tests.
-The preset is chosen in `episode.toml` (`subtitle_preset = "bold-pop"`) or on the CLI (`--subtitle-preset`).
+The preset is chosen on the CLI (`--subtitle-preset`, an unknown name is refused before the job starts), else in the episode settings (`subtitle_preset = "bold-pop"`), else `subtitles.default_preset`. A preset named in the episode that doesn't exist falls back to the default with a `warning`; a preset file that doesn't parse, or a missing default, stops the job. The captions are made again when the preset (or its file), the glossary or `[subtitles]` change.
 
 ## Variant 1: ASS + FFmpeg (rendered shorts)
 `pipeline/ass.py` (`build_ass`) makes the file from `captions.json` for the interval of a short; `producer` will write it and burn it in.

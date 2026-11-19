@@ -16,7 +16,7 @@ from math import floor
 from pathlib import Path
 from typing import Protocol
 
-from studio.config import ConfigError, find_root
+from studio.config import find_root
 from studio.fsutil import atomic_write_text, write_model
 from studio.models import (
     AgentId,
@@ -105,13 +105,21 @@ def _filler_pattern(filler: str) -> re.Pattern[str]:
 
 
 def remove_fillers(words: Sequence[Word], fillers: Sequence[str]) -> list[Word]:
-    """The fillers stay in the transcript (and get markers); they don't get subtitles."""
+    """The fillers stay in the transcript (and get markers); they don't get subtitles.
+
+    The punctuation after a filler ("deci ăă, bine") goes to the word before it, so the card still
+    ends there; unless that word already ends with punctuation of its own.
+    """
     patterns = [_filler_pattern(normalize_diacritics(filler)) for filler in fillers if filler]
-    return [
-        word
-        for word in words
-        if not any(pattern.fullmatch(core(word.text).lower()) for pattern in patterns)
-    ]
+    kept: list[Word] = []
+    for word in words:
+        if not any(pattern.fullmatch(core(word.text).lower()) for pattern in patterns):
+            kept.append(word)
+            continue
+        marks = "".join(ch for ch in word.text.rstrip(CLOSING) if ch in BREAK_PUNCTUATION)
+        if marks and kept and not ends_with_a_break(kept[-1].text):
+            kept[-1] = replace(kept[-1], text=kept[-1].text + marks[-1])
+    return kept
 
 
 def apply_glossary(words: Sequence[Word], terms: Sequence[str]) -> list[Word]:
@@ -410,15 +418,27 @@ class CaptionsStep(Step):
             artifact="captions.json",
         )
 
-    def _preset(self, ctx: JobContext) -> SubtitlePreset:
-        directory = self.presets or presets_dir(find_root())
+    def fingerprint(self, ctx: JobContext) -> str:
+        """The preset (its file too, if edited), the subtitle settings, the glossary and whether
+        an LLM can proofread: change one and the captions are made again."""
         name = choose_preset_name(ctx.config, ctx.episode)
-        try:
+        path = self._directory() / f"{name}.toml"
+        preset = path.read_text(encoding="utf-8") if path.is_file() else "missing"
+        proofreader = "llm" if (self.proofreader or load_proofreader()) else "no llm"
+        settings = ctx.config.subtitles.model_dump_json()
+        return "\n".join([name, preset, settings, proofreader, *ctx.episode.glossary])
+
+    def _directory(self) -> Path:
+        return self.presets or presets_dir(find_root())
+
+    def _preset(self, ctx: JobContext) -> SubtitlePreset:
+        """The chosen preset. Only a missing one falls back to the default; a broken file is a
+        configuration error, as is a missing default."""
+        directory = self._directory()
+        name = choose_preset_name(ctx.config, ctx.episode)
+        default = ctx.config.subtitles.default_preset
+        if name == default or (directory / f"{name}.toml").is_file():
             return load_preset(name, directory)
-        except ConfigError:
-            default = ctx.config.subtitles.default_preset
-            if name == default:
-                raise
         self._warn(ctx, f"Presetarea {name} nu există: folosesc {default}.")
         return load_preset(default, directory)
 

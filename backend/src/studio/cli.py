@@ -25,6 +25,7 @@ from studio.models import JOB_ID_PATTERN, Event, JobInfo
 from studio.orchestrator import JobFailed, run_job, run_single_step
 from studio.pipeline.base import JobContext
 from studio.pipeline.dummy import pipeline_steps
+from studio.presets import available_presets, presets_dir
 
 USAGE_ERROR = 2
 JOB_ERROR = 1
@@ -40,6 +41,13 @@ YesOption = Annotated[
     bool, typer.Option("--yes", help="Answer questions with the highest-confidence option.")
 ]
 ForceOption = Annotated[bool, typer.Option("--force", help="Run again even if already up to date.")]
+PresetOption = Annotated[
+    str | None,
+    typer.Option(
+        "--subtitle-preset",
+        help="Subtitle preset from presets/subtitles/; wins over the episode and studio.toml.",
+    ),
+]
 
 
 @app.command()
@@ -48,9 +56,10 @@ def run(
     job: JobOption,
     yes: YesOption = False,
     force: ForceOption = False,
+    subtitle_preset: PresetOption = None,
 ) -> None:
     """Run the whole pipeline on an episode folder."""
-    ctx = _build_context(job, source, yes=yes)
+    ctx = _build_context(job, source, yes=yes, subtitle_preset=subtitle_preset)
     steps = pipeline_steps()
     try:
         with _stop_if_disk_disappears(ctx.work_dir, ctx.source):
@@ -71,6 +80,7 @@ def step(
     ] = None,
     yes: YesOption = False,
     force: ForceOption = False,
+    subtitle_preset: PresetOption = None,
 ) -> None:
     """Run a single step of a job."""
     steps = pipeline_steps()
@@ -80,7 +90,9 @@ def step(
     # A step that reads only work/ (transcribe, diarize...) runs on another machine too, where
     # the footage isn't: audio.wav is enough to transcribe on a computer with more memory.
     needs_source = next(candidate for candidate in steps if candidate.name == name).reads_source
-    ctx = _build_context(job, source, yes=yes, needs_source=needs_source)
+    ctx = _build_context(
+        job, source, yes=yes, needs_source=needs_source, subtitle_preset=subtitle_preset
+    )
     watched = [ctx.work_dir, ctx.source] if needs_source else [ctx.work_dir]
     try:
         with _stop_if_disk_disappears(*watched):
@@ -90,12 +102,22 @@ def step(
 
 
 def _build_context(
-    job: str, source: Path | None, *, yes: bool, needs_source: bool = True
+    job: str,
+    source: Path | None,
+    *,
+    yes: bool,
+    needs_source: bool = True,
+    subtitle_preset: str | None = None,
 ) -> JobContext:
     """Validate everything first, so that a refused command leaves nothing in work/."""
     if not re.fullmatch(JOB_ID_PATTERN, job):
         _usage_error(f"--job invalid: {job!r}. Sunt permise litere, cifre, _ și -.")
     root = find_root()
+    if subtitle_preset is not None:
+        known = available_presets(presets_dir(root))
+        if subtitle_preset not in known:
+            listed = ", ".join(known) or "niciuna"
+            _usage_error(f"Presetare necunoscută: {subtitle_preset}. Presetări: {listed}")
     # Secrets (HF_TOKEN, ANTHROPIC_API_KEY) only from .env, never from the config files.
     load_dotenv(root / ".env")
     try:
@@ -106,6 +128,8 @@ def _build_context(
             _stop_if_disk_missing(source)
         resolved = _resolve_source(work_dir, job, source, needs_source=needs_source)
         episode = load_episode(resolved, root)
+        if subtitle_preset is not None:  # the CLI wins over the episode
+            episode = episode.model_copy(update={"subtitle_preset": subtitle_preset})
     except ConfigError as exc:
         typer.echo(f"Configurație invalidă: {exc}", err=True)
         raise typer.Exit(JOB_ERROR) from exc

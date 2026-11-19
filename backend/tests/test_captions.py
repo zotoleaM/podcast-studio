@@ -26,7 +26,7 @@ from studio.models import (
     TranscriptSegment,
     TranscriptWord,
 )
-from studio.orchestrator import run_single_step
+from studio.orchestrator import JobFailed, run_single_step
 from studio.pipeline.base import JobContext
 from studio.pipeline.captions import (
     SRT_PATH,
@@ -106,7 +106,20 @@ def test_fillers_are_removed_even_stretched_or_with_punctuation() -> None:
     kept = remove_fillers(
         words("Ăăă,", "deci", "mmm", "mama", "ăla", "îîî", "hm", "Hmmm."), fillers
     )
-    assert texts(kept) == ["deci", "mama", "ăla", "hm"]
+    assert texts(kept) == ["deci", "mama", "ăla", "hm."]
+
+
+def test_the_punctuation_of_a_filler_goes_to_the_word_before() -> None:
+    fillers = ["ăă"]
+    assert texts(remove_fillers(words("deci", "ăă,", "bine"), fillers)) == ["deci,", "bine"]
+    assert texts(remove_fillers(words("gata.", "Ăă,", "acum"), fillers)) == ["gata.", "acum"]
+    assert texts(remove_fillers(words("deci", "ăă", "bine"), fillers)) == ["deci", "bine"]
+
+
+def test_a_card_still_ends_where_a_filler_had_punctuation() -> None:
+    spoken = remove_fillers(words("deci", "ăă,", "bine", "așa"), ["ăă"])
+    cards, _ = group_cards(spoken, preset(), F(3, 10))
+    assert [c.lines for c in cards] == [["deci,"], ["bine așa"]]
 
 
 def test_no_fillers_means_nothing_removed() -> None:
@@ -483,6 +496,7 @@ def run_step(
     episode: EpisodeConfig | None = None,
     config: StudioConfig | None = None,
     proofreader: FakeProofreader | None = None,
+    presets: Path = PRESETS,
 ) -> Job:
     write_model(work_dir / "transcript.json", spoken)
     write_model(
@@ -500,7 +514,7 @@ def run_step(
         emit=bus.emit,
         ask=Approvals(work_dir, bus, config, yes=True).ask,
     )
-    step = CaptionsStep(proofreader=proofreader, presets=PRESETS)
+    step = CaptionsStep(proofreader=proofreader, presets=presets)
     run_single_step(ctx, [step], "captions", force=True)
     return Job(ctx)
 
@@ -594,3 +608,28 @@ def test_a_word_too_long_is_reported(tmp_path: Path) -> None:
     spoken = transcript(("Antiinflamatoriilor-suprarealist", 0, 1), ("da", 1, 1.5))
     job = run_step(tmp_path, spoken, STRATEGY_TURNS["mics"])
     assert any("Prea lungi" in m for m in job.messages("warning"))
+
+
+def test_a_broken_preset_file_stops_the_step_instead_of_falling_back(tmp_path: Path) -> None:
+    presets = tmp_path / "presets"
+    presets.mkdir()
+    for name in ("bold-pop", "clean"):
+        (presets / f"{name}.toml").write_text((PRESETS / f"{name}.toml").read_text("utf-8"))
+    (presets / "clean.toml").write_text('name = "clean"\nfont_size = "big"\n', "utf-8")
+    work = tmp_path / "work"
+    with pytest.raises(JobFailed):
+        run_step(
+            work,
+            transcript(*DIALOGUE),
+            STRATEGY_TURNS["mics"],
+            episode=EpisodeConfig(subtitle_preset="clean"),
+            presets=presets,
+        )
+    assert not (work / "captions.json").exists()
+
+
+def test_a_missing_default_preset_stops_the_step(tmp_path: Path) -> None:
+    empty = tmp_path / "presets"
+    empty.mkdir()
+    with pytest.raises(JobFailed):
+        run_step(tmp_path / "work", transcript(*DIALOGUE), STRATEGY_TURNS["mics"], presets=empty)

@@ -21,6 +21,7 @@ uv run studio step setup --job test --source <folder>
 uv run studio step ingest --job test           # the job remembers its folder
 uv run studio step transcribe --job test        # needs the ml extra: uv sync --extra ml
 uv run studio step diarize --job test
+uv run studio step captions --job test --subtitle-preset clean
 uv run pytest -q -m "not slow and not media"  # a few seconds, without FFmpeg
 uv run pytest -q                               # the first run generates the synthetic matrix (about 90 s)
 uv run pytest -q -m slow                       # the real WhisperX on a fragment of an episode
@@ -32,7 +33,7 @@ uv run pytest -q -m slow                       # the real WhisperX on a fragment
 - `ingest` makes CFR copies of VFR clips, writes the reference audio and syncs each clip by timecode, sound or manual offset, measuring drift and coverage gaps: `media/`, `audio.wav`, `sync.json`.
 - `transcribe` runs WhisperX on the reference audio (`large-v3`, int8 on CPU, with word times from the Romanian alignment model): `transcript.json`. On an M1 it takes about as long as the episode. The result is cached by the content of `audio.wav`, so rerunning `ingest` doesn't redo it; a new glossary or model does. Without the `ml` extra it writes an empty transcript and says why. `paths.models_dir` in `config/studio.toml` keeps the downloaded models (about 4 GB) on an external disk.
 - `diarize` finds out who speaks from separate microphones, filtering the voice that leaks between them: `speakers.json`, `confidence.json`, `setup_refined.json`. A shared sound is diarized with pyannote through WhisperX, which needs `HF_TOKEN` in `.env` and the model's terms accepted on huggingface.co; without them, the report says so and there are no turns. A step whose model becomes available runs again on its own.
-- Subtitles, ready but not yet in the flow (the placeholder step is still there): `pipeline/captions.py` turns `transcript.json` + `speakers.json` into `captions.json` and `out/captions.srt` (diacritics, glossary from `episodes/<ep>.toml`, fillers, cards by the preset); `pipeline/ass.py` makes the `.ass` of a short with the preset's animation (`presets/subtitles/`).
+- `captions` turns `transcript.json` + `speakers.json` into `captions.json` and `out/captions.srt`: diacritics, glossary from `episodes/<ep>.toml`, fillers, cards by the subtitle preset (`presets/subtitles/`; `--subtitle-preset` wins over `subtitle_preset` in the episode, which wins over `studio.toml`). A new preset, glossary or subtitle setting makes the captions again on the next run. `pipeline/ass.py` already makes the animated `.ass` of a short; nothing burns it in yet, because `producer` doesn't exist.
 - `editor_main` turns the turns into cuts for the cameras that have image, following the rules in [EDIT_RULES](docs/EDIT_RULES.md): `cuts.json`. Nothing reads it yet, because the FCPXML doesn't exist.
 - Each job also writes `events.jsonl`, `out/report.md`, plus `dummy/<step>.json` placeholders for the steps not built yet. If a step fails, the report is still written, saying what worked and where it stopped.
 - Vision is skipped, with a log event explaining why.

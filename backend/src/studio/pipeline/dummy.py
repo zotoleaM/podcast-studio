@@ -9,6 +9,7 @@ import json
 from studio.fsutil import atomic_write_text
 from studio.models import AgentId, ApprovalOption, ApprovalRequest, Setup
 from studio.pipeline.base import JobContext, Step
+from studio.pipeline.captions import CaptionsStep
 from studio.pipeline.diarize import DiarizeStep
 from studio.pipeline.editor import EditorMainStep
 from studio.pipeline.ingest import IngestStep
@@ -78,7 +79,7 @@ def pipeline_steps() -> list[Step]:
         TranscribeStep(transcriber="auto"),
         DiarizeStep(requires=["sync.json", "transcript.json"], diarizer="auto"),
         DummyVisionStep(["speakers.json"]),
-        DummyStep("captions", "captioner", ["speakers.json"]),
+        CaptionsStep(requires=["transcript.json", "speakers.json"]),
         EditorMainStep(
             [
                 "setup.json",
@@ -86,7 +87,7 @@ def pipeline_steps() -> list[Step]:
                 "sync.json",
                 "speakers.json",
                 "confidence.json",
-                _marker("captions"),
+                "captions.json",
             ]
         ),
         DummyStep("clipper", "clipper", ["cuts.json"]),
