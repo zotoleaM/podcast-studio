@@ -151,8 +151,11 @@ class EvalConfig(StrictModel):
 
 class LlmConfig(StrictModel):
     model: str = "claude-sonnet-5-5"
-    max_tokens: int = 4096
-    temperature: float = 0.4
+    # Thinking counts against it too: too low and the JSON gets cut off.
+    max_tokens: int = Field(default=16000, gt=0)
+    effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None  # None = the model's
+    # Ignored: current models reject sampling parameters (a 400). Kept so old configs still load.
+    temperature: float | None = None
 
 
 class ServerConfig(StrictModel):
