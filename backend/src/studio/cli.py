@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated, NoReturn
 
 import typer
+from dotenv import load_dotenv
 
 from studio.approvals import Approvals
 from studio.config import (
@@ -89,6 +90,8 @@ def _build_context(job: str, source: Path | None, *, yes: bool) -> JobContext:
     if not re.fullmatch(JOB_ID_PATTERN, job):
         _usage_error(f"--job invalid: {job!r}. Sunt permise litere, cifre, _ și -.")
     root = find_root()
+    # Secrets (HF_TOKEN, ANTHROPIC_API_KEY) only from .env, never from the config files.
+    load_dotenv(root / ".env")
     try:
         config = load_config(root)
         work_dir = job_dir(config, root, job)

@@ -9,7 +9,7 @@ From raw footage it produces:
 
 and shows the whole process as a 3D isometric office where each agent works at its own desk. It also measures itself against my final edits and tunes its rules to my style.
 
-> Status: in development — see [docs/ROADMAP.md](docs/ROADMAP.md). Setup detection and sync (milestone 1) work on the synthetic test matrix and still have to be checked on a real episode. Milestone 2 has started: speaker detection from microphones and the cuts exist, but WhisperX and the FCPXML don't yet. The later steps are placeholders, so no real editing happens yet.
+> Status: in development — see [docs/ROADMAP.md](docs/ROADMAP.md). Setup detection and sync (milestone 1) work on the synthetic test matrix and still have to be checked on a real episode. Milestone 2 has started: speaker detection from microphones, transcription with WhisperX and the cuts exist; diarization of a shared sound waits for a Hugging Face token, and the FCPXML doesn't exist yet. The later steps are placeholders, so no real editing happens yet.
 
 ## What works today
 ```bash
@@ -19,16 +19,19 @@ uv run studio run <folder> --job test          # any folder, even an empty one
 uv run studio run <folder> --job test --yes    # answer questions automatically
 uv run studio step setup --job test --source <folder>
 uv run studio step ingest --job test           # the job remembers its folder
+uv run studio step transcribe --job test        # needs the ml extra: uv sync --extra ml
 uv run studio step diarize --job test
 uv run pytest -q -m "not slow and not media"  # a few seconds, without FFmpeg
 uv run pytest -q                               # the first run generates the synthetic matrix (about 90 s)
+uv run pytest -q -m slow                       # the real WhisperX on a fragment of an episode
 ```
 - When the selected tests include media ones, the run stops before the first test if `ffmpeg`/`ffprobe` are missing or the FFmpeg build has no `drawtext` or `ass` filter, and says how to install the right build.
 - `samples` and `work` can be links to an external disk. If the disk isn't connected, or is unplugged during a job, the command stops with a message saying what is missing. Hidden files such as `.DS_Store` are ignored, and they don't invalidate the cache.
 - `setup` probes every media file and works out the sources (split files included), the audio × video mode, the capabilities and the limits: `inventory.json`, `setup.json`. What it can't tell, it asks; `episodes/<ep>.toml` (see `config/episode.example.toml`) can answer in advance, and wins over an `episode.toml` in the episode's folder.
 - With several cameras and no separate microphones, `setup` listens to each camera and picks the best sound for the whole episode, by signal/noise, clipping, balance between speakers and coverage. The scores and the reason are in `setup.json` and `report.md`; close scores become a question, and `reference_audio` in `episode.toml` overrides the choice.
 - `ingest` makes CFR copies of VFR clips, writes the reference audio and syncs each clip by timecode, sound or manual offset, measuring drift and coverage gaps: `media/`, `audio.wav`, `sync.json`.
-- `diarize` finds out who speaks from separate microphones, filtering the voice that leaks between them: `speakers.json`, `confidence.json`, `setup_refined.json`. Diarization of a shared sound is ready to plug in but has no model yet, so an episode with a single mix gets a warning and no turns.
+- `transcribe` runs WhisperX on the reference audio (`large-v3`, int8 on CPU, with word times from the Romanian alignment model): `transcript.json`. On an M1 it takes about as long as the episode. The result is cached by the content of `audio.wav`, so rerunning `ingest` doesn't redo it; a new glossary or model does. Without the `ml` extra it writes an empty transcript and says why. `paths.models_dir` in `config/studio.toml` keeps the downloaded models (about 4 GB) on an external disk.
+- `diarize` finds out who speaks from separate microphones, filtering the voice that leaks between them: `speakers.json`, `confidence.json`, `setup_refined.json`. A shared sound is diarized with pyannote through WhisperX, which needs `HF_TOKEN` in `.env` and the model's terms accepted on huggingface.co; without them, the report says so and there are no turns. A step whose model becomes available runs again on its own.
 - `editor_main` turns the turns into cuts for the cameras that have image, following the rules in [EDIT_RULES](docs/EDIT_RULES.md): `cuts.json`. Nothing reads it yet, because the FCPXML doesn't exist.
 - Each job also writes `events.jsonl`, `out/report.md`, plus `dummy/<step>.json` placeholders for the steps not built yet. If a step fails, the report is still written, saying what worked and where it stopped.
 - Vision is skipped, with a log event explaining why.

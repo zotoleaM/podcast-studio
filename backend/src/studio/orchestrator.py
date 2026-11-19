@@ -56,6 +56,9 @@ def _execute(ctx: JobContext, step: Step, steps: Sequence[Step], *, force: bool)
             raise FileNotFoundError(f"nu a scris: {', '.join(missing)}")
         if step.reads_source:
             atomic_write_text(_listing_path(ctx, step), _source_listing(ctx))
+        settings = _fingerprint(ctx, step)
+        if settings is not None:
+            atomic_write_text(_fingerprint_path(ctx, step), settings)
 
         artifact = step.produces[0] if step.produces else None
         ctx.emit(step.agent, "task_done", f"{STEP_DONE_PREFIX}{step.name}", artifact=artifact)
@@ -94,6 +97,11 @@ def _is_up_to_date(ctx: JobContext, step: Step) -> bool:
     """True if every output exists and none is older than any input."""
     if not step.produces or _missing(ctx.work_dir, step.produces):
         return False
+    settings = _fingerprint(ctx, step)
+    if settings is not None:
+        stored = _fingerprint_path(ctx, step)
+        if not stored.exists() or stored.read_text(encoding="utf-8") != settings:
+            return False
     oldest_output = min((ctx.work_dir / path).stat().st_mtime_ns for path in step.produces)
     inputs = [ctx.work_dir / path for path in step.requires if (ctx.work_dir / path).exists()]
     if step.reads_source:
@@ -104,6 +112,16 @@ def _is_up_to_date(ctx: JobContext, step: Step) -> bool:
             return False
         inputs += _source_files(ctx)
     return all(path.stat().st_mtime_ns <= oldest_output for path in inputs)
+
+
+def _fingerprint(ctx: JobContext, step: Step) -> str | None:
+    """What else decides a step's result besides its input files (a model, a setting), if any."""
+    fingerprint = getattr(step, "fingerprint", None)
+    return fingerprint(ctx) if callable(fingerprint) else None
+
+
+def _fingerprint_path(ctx: JobContext, step: Step) -> Path:
+    return ctx.work_dir / "cache" / f"settings_{step.name}.txt"
 
 
 def _listing_path(ctx: JobContext, step: Step) -> Path:

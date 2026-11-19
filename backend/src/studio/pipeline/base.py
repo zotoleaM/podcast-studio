@@ -71,3 +71,6 @@ class Step(Protocol):
         return True
 
     def run(self, ctx: JobContext) -> None: ...
+
+    # Optional: `def fingerprint(self, ctx: JobContext) -> str` names what else decides the result
+    # (the model that can run, a setting). The orchestrator reruns the step when it changes.

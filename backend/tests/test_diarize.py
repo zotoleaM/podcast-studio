@@ -589,3 +589,53 @@ def test_a_mic_that_no_source_has_is_left_out_with_a_warning(job, tmp_path: Path
     current.diarize()
     assert {t.speaker for t in current.speakers.turns} == {setup.speakers[0].id}
     assert any("nu e sincronizat" in w for w in current.warnings)
+
+
+# --- loading the model and caching its result ---
+
+
+class NamedFake(FakeWhisperX):
+    """A diarizer with a name, like the real one: only those are cached."""
+
+    name = "fake pyannote"
+
+
+def test_a_named_diarizer_is_not_run_twice_on_the_same_sound(job) -> None:  # type: ignore[no-untyped-def]
+    current, scenario = job("cam1_mix_spk2")
+    fake = NamedFake(scenario)
+    current.diarize(fake)
+    first = current.speakers
+    current.diarize(fake)
+    assert len(fake.calls) == 1
+    assert current.speakers == first
+
+
+def test_a_diarizer_without_a_name_is_never_cached(job) -> None:  # type: ignore[no-untyped-def]
+    current, scenario = job("cam1_mix_spk2")
+    fake = FakeWhisperX(scenario)
+    current.diarize(fake)
+    current.diarize(fake)
+    assert len(fake.calls) == 2
+
+
+def test_without_a_token_the_reason_names_it(job, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    from studio.pipeline import diarize, whisperx_backend
+
+    monkeypatch.delenv("STUDIO_NO_MODELS")
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.setattr(whisperx_backend, "missing_reason", lambda: None)
+    current, _ = job("cam1_mix_spk2")
+    diarizer, reason = diarize.load_diarizer(current.ctx)
+    assert diarizer is None
+    assert reason is not None and "HF_TOKEN" in reason
+    current.diarize("auto")
+    assert any("HF_TOKEN" in warning for warning in current.warnings)
+
+
+def test_tests_never_load_the_real_diarizer(job) -> None:  # type: ignore[no-untyped-def]
+    from studio.pipeline import diarize
+
+    current, _ = job("cam1_mix_spk2")
+    diarizer, reason = diarize.load_diarizer(current.ctx)
+    assert diarizer is None
+    assert reason is not None and "STUDIO_NO_MODELS" in reason

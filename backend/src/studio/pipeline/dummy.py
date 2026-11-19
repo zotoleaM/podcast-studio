@@ -14,6 +14,7 @@ from studio.pipeline.editor import EditorMainStep
 from studio.pipeline.ingest import IngestStep
 from studio.pipeline.report import ReportStep
 from studio.pipeline.setup import SetupStep
+from studio.pipeline.transcribe import TranscribeStep
 
 SHORTS_APPROVAL_ID = "dummy.shorts_approval"
 
@@ -74,8 +75,8 @@ def pipeline_steps() -> list[Step]:
     return [
         SetupStep(),
         IngestStep(),
-        DummyStep("transcribe", "transcriber", ["sync.json"]),
-        DiarizeStep(requires=["sync.json", _marker("transcribe")]),
+        TranscribeStep(transcriber="auto"),
+        DiarizeStep(requires=["sync.json", "transcript.json"], diarizer="auto"),
         DummyVisionStep(["speakers.json"]),
         DummyStep("captions", "captioner", ["speakers.json"]),
         EditorMainStep(

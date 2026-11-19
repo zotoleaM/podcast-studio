@@ -36,6 +36,16 @@ def schema_errors(event: dict) -> list[str]:
     return errors
 
 
+@pytest.fixture(autouse=True)
+def no_real_models(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only `slow` tests may load WhisperX: elsewhere "auto" finds no model, even if installed.
+
+    An environment variable, so that a CLI run in a subprocess inherits it too.
+    """
+    if request.node.get_closest_marker("slow") is None:
+        monkeypatch.setenv("STUDIO_NO_MODELS", "1")
+
+
 @pytest.fixture
 def read_valid_events() -> Callable[[Path], list[dict]]:
     """Read an events.jsonl and fail if any line doesn't comply with the schema."""

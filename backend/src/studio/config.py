@@ -28,6 +28,8 @@ class PathsConfig(StrictModel):
     samples_dir: str = "samples"
     work_dir: str = "work"
     media_root_map: dict[str, str] = Field(default_factory=dict)
+    # Where downloaded models go (Whisper, alignment, pyannote); None = each library's cache.
+    models_dir: str | None = None
 
 
 class SetupConfig(StrictModel):
@@ -57,9 +59,12 @@ class TranscribeConfig(StrictModel):
     model: str = "large-v3"
     device: str = "cpu"
     compute_type: str = "int8"
+    batch_size: int = 8
+    threads: int = 0  # 0 = every CPU core
 
 
 class DiarizeConfig(StrictModel):
+    device: str = "cpu"
     min_speakers: int = 1
     max_speakers: int = 4
     max_reliable_speakers: int = 4

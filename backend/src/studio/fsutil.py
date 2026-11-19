@@ -1,5 +1,6 @@
 """Files on disk: atomic writes, hidden files and folders that live on an external disk."""
 
+import hashlib
 import os
 from pathlib import Path
 
@@ -17,6 +18,20 @@ def atomic_write_text(path: Path, text: str) -> None:
 def write_model(path: Path, model: BaseModel) -> None:
     """Write a pydantic model as indented JSON."""
     atomic_write_text(path, model.model_dump_json(indent=2) + "\n")
+
+
+def cache_key(path: Path, *settings: str) -> str:
+    """A key for a result computed from a file's content and the settings that shape it.
+
+    Content, not mtime: rewriting audio.wav with the same sound must not redo an hour of work.
+    """
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for block in iter(lambda: file.read(1 << 20), b""):
+            digest.update(block)
+    for setting in settings:
+        digest.update(b"\0" + setting.encode("utf-8"))
+    return digest.hexdigest()[:32]
 
 
 def is_hidden(path: Path, root: Path) -> bool:

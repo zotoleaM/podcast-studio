@@ -276,6 +276,39 @@ class SpeakersFile(StrictModel):
     turns: list[SpeakerTurn] = Field(default_factory=list)
 
 
+class TranscriptWord(StrictModel):
+    """One word on the reference timeline. `score` is None where its time was interpolated."""
+
+    text: str
+    start: RationalTime
+    end: RationalTime
+    score: float | None = None
+
+    @model_validator(mode="after")
+    def does_not_end_before_it_starts(self) -> "TranscriptWord":
+        if self.end < self.start:
+            raise ValueError(f"A word can't end before it starts: {self.start}, {self.end}")
+        return self
+
+
+class TranscriptSegment(StrictModel):
+    start: RationalTime
+    end: RationalTime
+    text: str
+    words: list[TranscriptWord] = Field(default_factory=list)
+
+
+class Transcript(StrictModel):
+    """transcript.json: what is said and when, on the reference timeline.
+
+    `model` is None when nothing could be transcribed; the reason is a warning in the report.
+    """
+
+    language: str
+    model: str | None = None
+    segments: list[TranscriptSegment] = Field(default_factory=list)
+
+
 class ConfidenceInterval(StrictModel):
     start: RationalTime
     end: RationalTime

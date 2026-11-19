@@ -96,7 +96,7 @@ class Step(Protocol):
 | `media/` | ingest | CFR copies (only for VFR sources) |
 | `audio.wav` | ingest | reference audio, mono 16 kHz |
 | `sync.json` | ingest | method, offset per clip (rational), measured drift, excluded clips, coverage gaps, CFR copies — the only place with the offsets |
-| `transcript.json` | transcribe | segments + words with `start`/`end` |
+| `transcript.json` | transcribe | `language`, `model` (None = not transcribed), segments with `text` and words `{text, start, end, score}`; rational times to the millisecond, `score` None where the time was interpolated |
 | `speakers.json` | diarize (+ vision) | turns `{speaker, start, end, source}` |
 | `faces.json` | vision | face tracks per camera |
 | `mapping.json` | vision | speaker → dedicated camera / track in the wide |

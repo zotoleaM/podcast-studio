@@ -28,7 +28,8 @@ Specification: `docs/SETUP_DETECTION.md`.
 ## Milestone 2 — Who is speaking + cuts + main FCPXML (1–2 wks) — the hard part
 From this milestone, everything related to Final Cut moves to the Mac.
 - [x] `mics.py`: detection from separate tracks, with bleed filtering (tests on fixtures with −20 dB bleed)
-- [ ] transcription + diarization with WhisperX (CPU int8); check the API of the installed version; cache
+- [x] transcription with WhisperX 3.8.6 (CPU int8, word times from `gigant/romanian-wav2vec2`), cached by the content of `audio.wav`; a `slow` test on a fragment of ep03
+- [ ] diarization with pyannote (`speaker-diarization-community-1`) through WhisperX: the adapter and its cache exist, still to be run on a real episode once `HF_TOKEN` is in `.env`
 - [ ] `diarize.py` chooses the strategy according to `audio_mode` (including `HYBRID`) and writes the refined modes in `setup_refined.json` (`docs/SETUP_DETECTION.md` §7) — done and tested with a mock; open until the WhisperX adapter exists
 - [x] `edit_rules.plan_cuts` with coverage and confidence, all the cases from `docs/EDIT_RULES.md` §1 — pure functions, called by the `editor(main)` step, which writes `cuts.json`
 - [ ] `fcpxml.py`: multicam (including angles from several files), the main project, compared with `reference_multicam.fcpxml` and `reference_multiclip.fcpxml`; written by `editor(shorts)`, which has no short projects to add yet. To decide here, with the references: time at the start of the sound before any camera has image stays in `cuts.json` for now, with a `warning` and in `report.md`; whether the project should start at the first image depends on what the FCPXML allows

@@ -22,6 +22,7 @@ from studio.models import (
     Setup,
     SpeakersFile,
     Sync,
+    Transcript,
 )
 from studio.pipeline.base import STEP_STARTED_PREFIX, JobContext, Step
 from studio.timeutil import format_span
@@ -50,6 +51,7 @@ def build_report(
     confidence_min: float = 0.5,
     inventory: Inventory | None = None,
     cuts: CutsFile | None = None,
+    transcript: Transcript | None = None,
 ) -> str:
     """Build report.md. Only the last run of each step counts, so a fixed problem disappears."""
     runs = _last_runs(events)
@@ -71,6 +73,7 @@ def build_report(
         "",
         *_unreadable_lines(inventory),
         *_sync_lines(sync),
+        *_transcript_lines(transcript),
         *_speaker_lines(speakers, confidence, confidence_min),
         *_cut_lines(cuts),
         "## Limite și avertismente",
@@ -96,6 +99,7 @@ def write_report(ctx: JobContext) -> None:
         ctx.config.edit.confidence_min,
         _read_model(ctx.work_dir / "inventory.json", Inventory),
         _read_model(ctx.work_dir / "cuts.json", CutsFile),
+        _read_model(ctx.work_dir / "transcript.json", Transcript),
     )
     atomic_write_text(ctx.work_dir / "out" / "report.md", report)
 
@@ -205,6 +209,24 @@ def _sync_lines(sync: Sync | None) -> list[str]:
     ]
     lines += [f"- Drift {source}: {frames:g} cadre" for source, frames in sync.drift_frames.items()]
     lines += [f"- Exclus {key}: {reason}" for key, reason in sync.excluded.items()]
+    return [*lines, ""]
+
+
+def _transcript_lines(transcript: Transcript | None) -> list[str]:
+    if transcript is None:
+        return []
+    if transcript.model is None:
+        return ["## Transcriere", "- Netranscris (motivul e la avertismente)", ""]
+    words = [word for segment in transcript.segments for word in segment.words]
+    approximate = sum(1 for word in words if word.score is None)
+    lines = [
+        "## Transcriere",
+        f"- Model: {transcript.model}",
+        f"- Limbă: {transcript.language}",
+        f"- Segmente: {len(transcript.segments)}, cuvinte: {len(words)}",
+    ]
+    if approximate:
+        lines.append(f"- Cuvinte cu timp aproximativ: {approximate}")
     return [*lines, ""]
 
 

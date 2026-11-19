@@ -328,3 +328,32 @@ def test_the_report_gives_the_reference_scores_and_the_reason() -> None:
     assert "diferență între vorbitori 9.2 dB" in report
     assert "fără vorbire" in report
     assert "acoperire 50%" in report
+
+
+def test_the_report_names_the_transcription_model_and_its_approximate_words(
+    tmp_path: Path,
+) -> None:
+    from studio.models import Transcript, TranscriptSegment, TranscriptWord
+
+    words = [
+        TranscriptWord(text="Bună", start=Fraction(0), end=Fraction(1, 2), score=0.9),
+        TranscriptWord(text="2026", start=Fraction(1, 2), end=Fraction(1)),
+    ]
+    transcript = Transcript(
+        language="ro",
+        model="whisperx 3.8.6 large-v3 int8",
+        segments=[TranscriptSegment(start=Fraction(0), end=Fraction(1), text="x", words=words)],
+    )
+    report = build_report("ep", tmp_path, None, [], ApprovalsFile(), transcript=transcript)
+    assert "- Model: whisperx 3.8.6 large-v3 int8" in report
+    assert "- Segmente: 1, cuvinte: 2" in report
+    assert "- Cuvinte cu timp aproximativ: 1" in report
+
+
+def test_an_empty_transcript_points_to_the_warnings(tmp_path: Path) -> None:
+    from studio.models import Transcript
+
+    report = build_report(
+        "ep", tmp_path, None, [], ApprovalsFile(), transcript=Transcript(language="ro")
+    )
+    assert "Netranscris" in report

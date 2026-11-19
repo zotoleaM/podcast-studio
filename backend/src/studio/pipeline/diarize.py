@@ -4,21 +4,23 @@ The strategy comes from setup.json and from which microphones really synced: sep
 they exist, diarization on the reference audio for the rest. Each result has the same format, so
 the following steps don't know which way it was found.
 
-The diarization model sits behind the `Diarizer` protocol. The WhisperX adapter isn't written yet:
-`load_diarizer` returns None until it can be checked against the installed library, and the job
-says so in the report instead of inventing turns.
+The diarization model sits behind the `Diarizer` protocol; the WhisperX adapter (pyannote) is in
+whisperx_backend.py. Where it can't run (no extra, no HF_TOKEN), the job says why in the report
+instead of inventing turns. Its result is cached by the content of audio.wav and the settings.
 """
 
+import json
+import os
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 import numpy as np
 
 from studio import media
-from studio.fsutil import write_model
+from studio.fsutil import atomic_write_text, cache_key, write_model
 from studio.models import (
     AgentId,
     ApprovalOption,
@@ -36,6 +38,7 @@ from studio.models import (
     Sync,
     VideoMode,
 )
+from studio.pipeline import whisperx_backend
 from studio.pipeline.base import JobContext, Step
 from studio.pipeline.mics import (
     MicParams,
@@ -52,7 +55,7 @@ from studio.pipeline.setup import (
     usable_cameras,
 )
 from studio.pipeline.sync import coverage_gaps
-from studio.timeutil import format_clock, parse_time
+from studio.timeutil import format_clock, format_time, parse_time
 
 Interval = tuple[Fraction, Fraction]
 
@@ -67,6 +70,10 @@ MIC_MATCH_MIN_RATIO = Fraction(1, 2)
 DIARIZATION_CONFIDENCE = 0.7
 UNRELIABLE_CONFIDENCE = 0.4
 OTHER_SPEAKER = "__other__"
+TOKEN_ENV = "HF_TOKEN"
+NO_MODELS_ENV = "STUDIO_NO_MODELS"
+MILLISECONDS = 1000
+AUTO: Literal["auto"] = "auto"
 CAPABILITY_TEXT = {
     "switching": "schimbarea cadrelor",
     "virtual_angles": "unghiurile virtuale",
@@ -87,9 +94,42 @@ class Diarizer(Protocol):
     ) -> list[DiarizedTurn]: ...
 
 
-def load_diarizer() -> Diarizer | None:
-    """No backend yet: the WhisperX adapter comes when its real API can be checked."""
-    return None
+class _WhisperXDiarizer:
+    """The pyannote adapter, with its seconds turned into rational times (to the millisecond)."""
+
+    def __init__(self, ctx: JobContext, token: str) -> None:
+        self.backend = whisperx_backend.WhisperXDiarizer(ctx.config, token)
+        self.name = f"{whisperx_backend.backend_version()} pyannote {ctx.config.diarize.device}"
+
+    def __call__(self, audio: Path, *, min_speakers: int, max_speakers: int) -> list[DiarizedTurn]:
+        turns = []
+        for label, start, end in self.backend(
+            audio, min_speakers=min_speakers, max_speakers=max_speakers
+        ):
+            turn = DiarizedTurn(label, _milliseconds(start), _milliseconds(end))
+            if turn.end > turn.start:
+                turns.append(turn)
+        return turns
+
+
+def load_diarizer(ctx: JobContext) -> tuple[Diarizer | None, str | None]:
+    """The WhisperX diarizer, or None and the reason it can't run here."""
+    if os.environ.get(NO_MODELS_ENV):
+        return None, f"modelele sunt oprite ({NO_MODELS_ENV})"
+    reason = whisperx_backend.missing_reason()
+    if reason is not None:
+        return None, reason
+    token = os.environ.get(TOKEN_ENV)
+    if not token:
+        return None, (
+            f"lipsește {TOKEN_ENV} în .env (pyannote cere un token și acceptarea termenilor "
+            "modelului pe huggingface.co)"
+        )
+    return _WhisperXDiarizer(ctx, token), None
+
+
+def _milliseconds(seconds: float) -> Fraction:
+    return Fraction(round(seconds * MILLISECONDS), MILLISECONDS)
 
 
 def choose_strategy(
@@ -242,23 +282,51 @@ def _overlap(turn: DiarizedTurn, mic_turn: SpeakerTurn) -> Fraction:
 
 
 class DiarizeStep(Step):
-    def __init__(self, requires: list[str], diarizer: Diarizer | None = None) -> None:
+    def __init__(
+        self, requires: list[str], diarizer: Diarizer | Literal["auto"] | None = None
+    ) -> None:
+        """`diarizer`: None = no model (tests), "auto" = WhisperX if it can run here."""
         self.name = "diarize"
         self.agent: AgentId = "diarizer"
         self.requires = requires
         self.produces = ["speakers.json", "confidence.json", "setup_refined.json"]
         self.reads_source = True
-        self.diarizer = diarizer if diarizer is not None else load_diarizer()
+        self.diarizer = diarizer
+
+    def fingerprint(self, ctx: JobContext) -> str:
+        """A diarizer that becomes available (extra installed, token added) means rerun."""
+        diarizer, reason = self._load(ctx)
+        backend = _diarizer_name(diarizer) if diarizer is not None else f"none: {reason}"
+        settings = ctx.config.diarize
+        return f"{backend}\n{settings.min_speakers}-{settings.max_speakers}"
 
     def run(self, ctx: JobContext) -> None:
-        _Diarize(ctx, self.agent, self.diarizer).run()
+        _Diarize(ctx, self.agent, *self._load(ctx)).run()
+
+    def _load(self, ctx: JobContext) -> tuple[Diarizer | None, str | None]:
+        if self.diarizer == AUTO:
+            return load_diarizer(ctx)
+        if self.diarizer is None:
+            return None, "niciun model configurat"
+        return self.diarizer, None  # type: ignore[return-value]
+
+
+def _diarizer_name(diarizer: Diarizer) -> str:
+    return str(getattr(diarizer, "name", type(diarizer).__name__))
 
 
 class _Diarize:
-    def __init__(self, ctx: JobContext, agent: AgentId, diarizer: Diarizer | None) -> None:
+    def __init__(
+        self,
+        ctx: JobContext,
+        agent: AgentId,
+        diarizer: Diarizer | None,
+        reason: str | None = None,
+    ) -> None:
         self.ctx = ctx
         self.agent = agent
         self.diarizer = diarizer
+        self.reason = reason
         # setup.json itself, not ctx.setup: a rerun must not decide from its own earlier refinement.
         self.setup = Setup.model_validate_json(
             (ctx.work_dir / "setup.json").read_text(encoding="utf-8")
@@ -314,7 +382,7 @@ class _Diarize:
         strategy = choose_strategy(expected, len(mics), count, self.diarizer is not None)
         if self.diarizer is None and len(mics) < count:
             who = "nu știu cine vorbește" if not mics else "folosesc doar microfoanele"
-            self._warn(f"Diarizarea nu e disponibilă încă: {who}.")
+            self._warn(f"Diarizarea nu e disponibilă ({self.reason}): {who}.")
         return strategy
 
     def _usable_mics(self) -> dict[str, list[str]]:
@@ -399,9 +467,26 @@ class _Diarize:
         assert self.diarizer is not None
         config = self.ctx.config.diarize
         self.ctx.emit(self.agent, "progress", "Diarizez sunetul de referință", progress=0.5)
-        return self.diarizer(
+        name = getattr(self.diarizer, "name", None)
+        if name is None:  # only a named backend can be cached: the name is part of the key
+            return self.diarizer(
+                audio, min_speakers=config.min_speakers, max_speakers=config.max_speakers
+            )
+        key = cache_key(audio, name, f"{config.min_speakers}-{config.max_speakers}")
+        cached = self.ctx.work_dir / "cache" / "diarize" / f"{key}.json"
+        if cached.exists():
+            self._log("Folosesc diarizarea salvată: același sunet, aceleași setări.")
+            rows = json.loads(cached.read_text(encoding="utf-8"))
+            return [
+                DiarizedTurn(label, parse_time(start), parse_time(end))
+                for label, start, end in rows
+            ]
+        turns = self.diarizer(
             audio, min_speakers=config.min_speakers, max_speakers=config.max_speakers
         )
+        rows = [[turn.label, format_time(turn.start), format_time(turn.end)] for turn in turns]
+        atomic_write_text(cached, json.dumps(rows))
+        return turns
 
     def _name_labels(
         self,

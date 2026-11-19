@@ -5,6 +5,8 @@ samples_dir = "samples"
 work_dir = "work"
 media_root_map = {}               # rewrites path prefixes in the FCPXML (docs/FCPXML.md), e.g. Linux → Mac:
                                   # { "/home/thinkpad/Desktop/projects/podcast-studio" = "/Users/<user>/Projects/podcast-studio" }
+# models_dir = "/Volumes/T7_ssd/podcast-studio-env/models"   # downloaded models (Whisper, alignment,
+                                  # pyannote); unset = each library's own cache in ~/.cache
 
 [setup]                           # docs/SETUP_DETECTION.md
 reference_audio = "auto"          # "auto" = microphones > recorder > the best-sounding camera; or the id of a source
@@ -29,8 +31,11 @@ language = "ro"
 model = "large-v3"                # "medium" if it's too slow on CPU
 device = "cpu"
 compute_type = "int8"
+batch_size = 8
+threads = 0                       # 0 = every CPU core
 
-[diarize]
+[diarize]                         # needs HF_TOKEN in .env (pyannote/speaker-diarization-community-1)
+device = "cpu"
 min_speakers = 1
 max_speakers = 4
 max_reliable_speakers = 4
