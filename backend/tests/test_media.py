@@ -228,6 +228,28 @@ def test_decode_audio_returns_mono_at_the_requested_rate(camera: Path) -> None:
 
 
 @pytest.mark.media
+@pytest.mark.parametrize("seconds", ["1.5", "28.5"])
+def test_decoded_aac_stops_where_the_stream_says_it_ends(tmp_path: Path, seconds: str) -> None:
+    """The last AAC frame is padded to 1024 samples. Some decoders return the padding too
+    (FFmpeg 8.0.1 on Ubuntu does): it isn't sound, so it must not lengthen the timeline."""
+    path = tmp_path / "clip.mp4"
+    ffmpeg(
+        "-f", "lavfi", "-i", f"sine=frequency=440:sample_rate=16000:duration={seconds}",
+        "-c:a", "aac", "-b:a", "32k", str(path),
+    )  # fmt: skip
+    expected = round(float(seconds) * 8000)
+    assert len(media.decode_audio(path, 8000)) == expected
+    assert len(media.decode_channel(path, 1, 8000)) == expected
+
+
+@pytest.mark.media
+def test_decoding_never_pads_a_short_stream(tmp_path: Path) -> None:
+    path = tmp_path / "short.wav"
+    media.write_wav(path, np.zeros(1000, dtype=np.float32), 16000)
+    assert len(media.decode_audio(path, 16000)) == 1000
+
+
+@pytest.mark.media
 def test_decode_audio_of_a_file_without_audio_is_empty(tmp_path: Path) -> None:
     path = tmp_path / "mute.mp4"
     ffmpeg(

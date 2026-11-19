@@ -105,17 +105,35 @@ def probe(path: Path, root: Path) -> ClipInfo | None:
 
 def decode_audio(path: Path, rate: int) -> np.ndarray:
     """The whole audio of a file as mono float32 at `rate`. Empty if it has no audio."""
-    if not _ffprobe_json(path, ["-select_streams", "a", "-show_streams"]).get("streams"):
+    streams = _audio_streams(path)
+    if not streams:
         return np.zeros(0, dtype=np.float32)
     raw = _run_ffmpeg_bytes(["-i", str(path), "-vn", "-ac", "1", "-ar", str(rate), *_RAW_FLOAT])
-    return np.frombuffer(raw, dtype=np.float32)
+    return _trim_to_streams(np.frombuffer(raw, dtype=np.float32), streams, rate)
 
 
 def decode_channel(path: Path, channel: int, rate: int) -> np.ndarray:
     """One channel (1-based) of a file as mono float32 at `rate`."""
     pan = f"pan=mono|c0=c{channel - 1}"
     raw = _run_ffmpeg_bytes(["-i", str(path), "-vn", "-af", pan, "-ar", str(rate), *_RAW_FLOAT])
-    return np.frombuffer(raw, dtype=np.float32)
+    return _trim_to_streams(np.frombuffer(raw, dtype=np.float32), _audio_streams(path), rate)
+
+
+def _audio_streams(path: Path) -> list[dict[str, Any]]:
+    return _ffprobe_json(path, ["-select_streams", "a", "-show_streams"]).get("streams", [])
+
+
+def _trim_to_streams(decoded: np.ndarray, streams: list[dict[str, Any]], rate: int) -> np.ndarray:
+    """Cut what a decoder returns past the declared end of the audio.
+
+    That is the padding of the last AAC frame, which some FFmpeg builds (8.0.1 on Ubuntu) decode
+    as if it were sound. A stream shorter than declared is never padded.
+    """
+    declared = max((_duration(stream, {}) for stream in streams), default=Fraction(0))
+    if declared <= 0:
+        return decoded  # nothing declared: trust the decoder
+    keep = int(declared * rate + Fraction(1, 2))
+    return decoded[:keep] if len(decoded) > keep else decoded
 
 
 def wav_duration(path: Path) -> Fraction:
