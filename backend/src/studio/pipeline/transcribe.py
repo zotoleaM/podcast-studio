@@ -49,6 +49,11 @@ def load_transcriber(ctx: JobContext) -> tuple[Transcriber | None, str | None]:
     return whisperx_backend.WhisperXTranscriber(ctx.config), None
 
 
+def spoken_language(ctx: JobContext) -> str:
+    """The episode's own language wins over the default: one episode may be in English."""
+    return ctx.episode.language or ctx.config.transcribe.language
+
+
 def transcript_from_whisperx(
     result: Mapping[str, Any], *, language: str, model: str
 ) -> tuple[Transcript, int]:
@@ -136,7 +141,7 @@ class TranscribeStep(Step):
         """What else decides the result: a model installed later or a new glossary means rerun."""
         transcriber, reason = self._load(ctx)
         backend = transcriber.name if transcriber is not None else f"none: {reason}"
-        return "\n".join([backend, ctx.config.transcribe.language, *ctx.episode.glossary])
+        return "\n".join([backend, spoken_language(ctx), *ctx.episode.glossary])
 
     def run(self, ctx: JobContext) -> None:
         _Transcribe(ctx, self.agent, *self._load(ctx)).run()
@@ -161,7 +166,7 @@ class _Transcribe:
         self.agent = agent
         self.transcriber = transcriber
         self.reason = reason
-        self.language = ctx.config.transcribe.language
+        self.language = spoken_language(ctx)
 
     def run(self) -> None:
         audio = self.ctx.work_dir / "audio.wav"

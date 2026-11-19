@@ -142,7 +142,9 @@ RESULT = {
 def make_ctx(tmp_path: Path):  # type: ignore[no-untyped-def]
     work_dir = tmp_path / "work"
 
-    def make(*, glossary: list[str] | None = None, audio: bool = True) -> JobContext:
+    def make(
+        *, glossary: list[str] | None = None, audio: bool = True, language: str | None = None
+    ) -> JobContext:
         if audio and not (work_dir / "audio.wav").exists():
             media.write_wav(work_dir / "audio.wav", np.zeros(16000, dtype=np.float32), 16000)
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -153,7 +155,7 @@ def make_ctx(tmp_path: Path):  # type: ignore[no-untyped-def]
             job_id="ep",
             work_dir=work_dir,
             source=tmp_path,
-            episode=EpisodeConfig(glossary=glossary or []),
+            episode=EpisodeConfig(glossary=glossary or [], language=language),
             config=config,
             emit=bus.emit,
             ask=Approvals(work_dir, bus, config, yes=True).ask,
@@ -286,3 +288,16 @@ def test_diarization_columns_become_plain_turns() -> None:
         ["SPEAKER_00", "SPEAKER_01"], [0.5, 2.25], [2.0, 3.0]
     )
     assert turns == [("SPEAKER_00", 0.5, 2.0), ("SPEAKER_01", 2.25, 3.0)]
+
+
+def test_an_episode_in_another_language_is_transcribed_in_it(make_ctx) -> None:  # type: ignore[no-untyped-def]
+    fake = FakeTranscriber(RESULT)
+    run(make_ctx(language="en"), fake)
+    assert fake.calls[0]["language"] == "en"
+
+
+def test_a_new_episode_language_transcribes_again(make_ctx) -> None:  # type: ignore[no-untyped-def]
+    fake = FakeTranscriber(RESULT)
+    run(make_ctx(), fake, force=False)
+    run(make_ctx(language="en"), fake, force=False)  # the files are up to date, the language isn't
+    assert [call["language"] for call in fake.calls] == ["ro", "en"]

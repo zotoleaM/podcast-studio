@@ -3,6 +3,7 @@
 # and asks you only what it can't decide. Use it for names, glossary and overrides.
 
 title = "Episodul 1"              # ("Episode 1")
+# language = "en"                # what is spoken, if not [transcribe] language from studio.toml ("ro")
 subtitle_preset = "bold-pop"
 # reference_audio = "cam_wide"    # the source whose sound is used for the whole episode, instead of the automatic choice
 glossary = ["Zomed", "LSAC", "Final Cut"]

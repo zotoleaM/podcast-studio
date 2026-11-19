@@ -199,6 +199,7 @@ class EpisodeSource(StrictModel):
 
 class EpisodeConfig(StrictModel):
     title: str | None = None
+    language: str | None = None  # what is spoken ("en", "ro"...); None = transcribe.language
     subtitle_preset: str | None = None
     reference_audio: str | None = None
     glossary: list[str] = Field(default_factory=list)
