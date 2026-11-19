@@ -47,8 +47,8 @@ From this milestone, everything related to Final Cut moves to the Mac.
 **Done when:** an episode produces 3–8 postable clips after small adjustments, each with a project in FCP.
 
 ## Milestone 4 — Editing extras (3–4 days)
-- [ ] the "tight" project (jump-cut) — `docs/EDIT_RULES.md` §4
-- [ ] „verifică” ("check") / „filler” / „pauză” ("pause") markers and chapters (§5; `copywriter` aligns the chapters and writes `chapters.json` and `youtube.md`; `editor(shorts)` reads them into the FCPXML)
+- [ ] the "tight" project (jump-cut) — `docs/EDIT_RULES.md` §4 — `plan_tight` done, `editor(main)` writes `tight.json`; open until the FCPXML project exists
+- [ ] „verifică” ("check") / „filler” / „pauză” ("pause") markers and chapters — markers done in `markers.json` (`plan_markers`); open: chapters (`copywriter`) and the markers in the FCPXML (§5; `copywriter` aligns the chapters and writes `chapters.json` and `youtube.md`; `editor(shorts)` reads them into the FCPXML)
 - [ ] thumbnails: 6 candidate frames (audio energy + faces, if available)
 **Done when:** after import I see the tight project, the markers and the correct chapters.
 

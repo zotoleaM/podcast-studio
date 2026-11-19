@@ -340,6 +340,46 @@ class CutsFile(StrictModel):
     cuts: list[CutEntry] = Field(default_factory=list)
 
 
+class TightFile(StrictModel):
+    """tight.json: the tight project (jump-cut). Its shots are on the reference timeline, in order,
+    with a gap wherever a pause (or an isolated filler) was cut; the project plays them one after
+    another, so it lasts `duration`, the sum of the shots."""
+
+    frame_duration: RationalTime
+    source_duration: RationalTime  # the main project's duration
+    duration: RationalTime
+    cuts: list[CutEntry] = Field(default_factory=list)
+    removed: list[tuple[RationalTime, RationalTime]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def consistent(self) -> "TightFile":
+        for previous, cut in pairwise(self.cuts):
+            if cut.start < previous.end:
+                raise ValueError(f"Shots overlap: {previous.end} after {cut.start}")
+        if sum((cut.end - cut.start for cut in self.cuts), Fraction(0)) != self.duration:
+            raise ValueError("The duration must be the sum of the shots")
+        return self
+
+
+MarkerKind = Literal["check", "filler", "pause"]
+
+
+class MarkerEntry(StrictModel):
+    """One marker on the reference timeline: „verifică” (check), „filler” or „pauză” (pause)."""
+
+    kind: MarkerKind
+    start: RationalTime
+    duration: RationalTime
+    note: str
+
+
+class MarkersFile(StrictModel):
+    """markers.json: the markers of the main project (docs/EDIT_RULES.md §5), on frames."""
+
+    frame_duration: RationalTime
+    markers: list[MarkerEntry] = Field(default_factory=list)
+
+
 class TimedWord(StrictModel):
     """A word on the reference timeline. It may hold a space: a glossary term like "Final Cut"."""
 

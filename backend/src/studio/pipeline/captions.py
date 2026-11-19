@@ -6,8 +6,6 @@ does, and a glossary term may join a few words into one, from the start of the f
 the last. The .ass files come later, per short, in ass.py.
 """
 
-import re
-import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
@@ -30,15 +28,18 @@ from studio.models import (
 )
 from studio.pipeline.base import JobContext, Step
 from studio.presets import SubtitlePreset, choose_preset_name, load_preset, presets_dir
+from studio.text import (
+    BREAK_PUNCTUATION,
+    CLOSING,
+    EDGES,
+    FillerMatcher,
+    core,
+    ends_with_a_break,
+    fold,
+    normalize_diacritics,
+)
 
 SRT_PATH = "out/captions.srt"
-
-DIACRITICS = str.maketrans({"ş": "ș", "ţ": "ț", "Ş": "Ș", "Ţ": "Ț"})
-# A card ends after a word that ends with one of these (closing quotes aside).
-BREAK_PUNCTUATION = ".,!?;:…"
-CLOSING = "\"'”“»)]"
-# Stripped from both ends of a word to compare it with a filler or a glossary term.
-EDGES = "\"'„”“«»()[]-–—" + BREAK_PUNCTUATION
 
 GLOSSARY_THRESHOLD = 0.85
 GLOSSARY_EXACT_UP_TO = 4  # a term this short (in letters) must match exactly: "LSAC", not "las"
@@ -77,43 +78,16 @@ def load_proofreader() -> Proofreader | None:
 # --- text ---
 
 
-def normalize_diacritics(text: str) -> str:
-    """ş ţ with a cedilla → ș ț with a comma below, as Romanian is written."""
-    return text.translate(DIACRITICS)
-
-
-def ends_with_a_break(text: str) -> bool:
-    """True for "bine," or "bine.”": punctuation at the end, closing quotes aside."""
-    last = text.rstrip(CLOSING)[-1:]
-    return bool(last) and last in BREAK_PUNCTUATION
-
-
-def core(text: str) -> str:
-    """The word without the punctuation and quotes around it."""
-    return text.strip(EDGES)
-
-
-def fold(text: str) -> str:
-    """For comparing only: lowercase, no diacritics, no spaces."""
-    decomposed = unicodedata.normalize("NFD", text.lower())
-    return "".join(ch for ch in decomposed if not unicodedata.combining(ch) and not ch.isspace())
-
-
-def _filler_pattern(filler: str) -> re.Pattern[str]:
-    # "ăă" also catches "ăăăă": every letter may be stretched.
-    return re.compile("".join(f"{re.escape(ch)}+" for ch in filler.lower()))
-
-
 def remove_fillers(words: Sequence[Word], fillers: Sequence[str]) -> list[Word]:
     """The fillers stay in the transcript (and get markers); they don't get subtitles.
 
     The punctuation after a filler ("deci ăă, bine") goes to the word before it, so the card still
     ends there; unless that word already ends with punctuation of its own.
     """
-    patterns = [_filler_pattern(normalize_diacritics(filler)) for filler in fillers if filler]
+    is_filler = FillerMatcher(fillers)
     kept: list[Word] = []
     for word in words:
-        if not any(pattern.fullmatch(core(word.text).lower()) for pattern in patterns):
+        if not is_filler(word.text):
             kept.append(word)
             continue
         marks = "".join(ch for ch in word.text.rstrip(CLOSING) if ch in BREAK_PUNCTUATION)

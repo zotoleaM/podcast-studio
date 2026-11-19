@@ -87,6 +87,7 @@ def pipeline_steps() -> list[Step]:
                 "sync.json",
                 "speakers.json",
                 "confidence.json",
+                "transcript.json",
                 "captions.json",
             ]
         ),

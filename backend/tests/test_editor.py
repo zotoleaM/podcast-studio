@@ -24,12 +24,17 @@ from studio.models import (
     ConfidenceInterval,
     CutsFile,
     Inventory,
+    MarkersFile,
     Setup,
     Source,
     Speaker,
     SpeakersFile,
     SpeakerTurn,
     Sync,
+    TightFile,
+    Transcript,
+    TranscriptSegment,
+    TranscriptWord,
 )
 from studio.orchestrator import run_single_step
 from studio.pipeline.base import JobContext
@@ -156,6 +161,20 @@ class Written:
         events = read_events(self.ctx.work_dir / "events.jsonl")
         return [event.message for event in events if event.type == "warning"]
 
+    @property
+    def logs(self) -> list[str]:
+        events = read_events(self.ctx.work_dir / "events.jsonl")
+        return [event.message for event in events if event.type == "log"]
+
+    @property
+    def tight(self) -> TightFile:
+        return TightFile.model_validate_json((self.ctx.work_dir / "tight.json").read_text("utf-8"))
+
+    @property
+    def markers(self) -> MarkersFile:
+        path = self.ctx.work_dir / "markers.json"
+        return MarkersFile.model_validate_json(path.read_text("utf-8"))
+
 
 def run_step(
     work_dir: Path,
@@ -168,6 +187,8 @@ def run_step(
     confidence: list[ConfidenceInterval] | None = None,
     capabilities: Capabilities | None = None,
     episode: EpisodeConfig | None = None,
+    transcript: Transcript | None = None,
+    config: StudioConfig | None = None,
 ) -> Written:
     setup = Setup(
         sources=sources,
@@ -182,8 +203,10 @@ def run_step(
         work_dir / "speakers.json", SpeakersFile(strategy="mics", duration=duration, turns=turns)
     )
     write_model(work_dir / "confidence.json", ConfidenceFile(intervals=confidence or []))
+    if transcript is not None:
+        write_model(work_dir / "transcript.json", transcript)
     bus = EventBus.for_file("ep", work_dir / "events.jsonl")
-    config = StudioConfig()
+    config = config or StudioConfig()
     ctx = JobContext(
         job_id="ep",
         work_dir=work_dir,
@@ -322,6 +345,29 @@ class Edited:
     zero: Fraction
 
 
+def transcript_of(scenario: Scenario, zero: Fraction) -> Transcript:
+    """Words of 0.4 s with 0.1 s between them over every stretch of speech in the schedule."""
+    segments = []
+    for item in scenario.truth["schedule"]:
+        start = parse_time(item["start"]) - zero
+        end = parse_time(item["end"]) - zero
+        words = []
+        position = max(start, Fraction(0))
+        while position + Fraction(2, 5) <= end:
+            words.append(
+                TranscriptWord(
+                    text="cuvânt", start=position, end=position + Fraction(2, 5), score=0.9
+                )
+            )
+            position += Fraction(1, 2)
+        if words:
+            text = " ".join(word.text for word in words)
+            segments.append(
+                TranscriptSegment(start=words[0].start, end=words[-1].end, text=text, words=words)
+            )
+    return Transcript(language="ro", model="test", segments=segments)
+
+
 def run_matrix_job(scenario: Scenario, work_dir: Path, *, with_model: bool) -> Edited:
     bus = EventBus.for_file(scenario.name, work_dir / "events.jsonl")
     config = StudioConfig()
@@ -353,6 +399,7 @@ def run_matrix_job(scenario: Scenario, work_dir: Path, *, with_model: bool) -> E
     zero = timeline_zero(sync, scenario) if sync.offsets else Fraction(0)
     fake.zero = zero
     run_single_step(ctx, [DiarizeStep(["sync.json"], fake if with_model else None)], "diarize")
+    write_model(work_dir / "transcript.json", transcript_of(scenario, zero))
     run_single_step(ctx, [EditorMainStep(REQUIRES)], "editor_main")
     assert ctx.setup is not None
     return Edited(
@@ -516,3 +563,136 @@ def test_without_the_model_a_shared_sound_gives_one_general_shot(
 ) -> None:
     result = run_matrix_job(make_scenario("cam2_mix_spk2"), tmp_path, with_model=False)
     assert [cut.angle for cut in result.cuts.cuts] == ["cam_wide"]
+
+
+# --- the tight project and the markers (EDIT_RULES §4, §5) ---
+
+
+def said(*items: tuple[str, float, float] | tuple[str, float, float, float | None]) -> Transcript:
+    words = [
+        TranscriptWord(
+            text=item[0],
+            start=Fraction(str(item[1])),
+            end=Fraction(str(item[2])),
+            score=item[3] if len(item) > 3 else 0.9,  # type: ignore[misc]
+        )
+        for item in items
+    ]
+    segment = TranscriptSegment(
+        start=words[0].start, end=words[-1].end, text=" ".join(w.text for w in words), words=words
+    )
+    return Transcript(language="ro", model="test", segments=[segment])
+
+
+def diarized(speaker: str, start: int, end: int) -> SpeakerTurn:
+    return SpeakerTurn(
+        speaker=speaker, start=Fraction(start), end=Fraction(end), source="diarization"
+    )
+
+
+DIARIZED = [diarized("host", 0, 10), diarized("guest", 10, 20)]
+
+
+def test_the_step_writes_the_tight_project_and_the_markers(tmp_path: Path) -> None:
+    transcript = said(
+        ("Bună", 0, 1), ("ziua,", 1, 2), ("deci", 5, 6), ("ăă", 6.5, 7), ("gata", 10, 20)
+    )
+    job = run_step(
+        tmp_path, **TWO_CAMERAS, turns=DIARIZED, duration=Fraction(20), transcript=transcript
+    )
+    tight = job.tight
+    assert tight.source_duration == Fraction(20)
+    removed = sum((b - a for a, b in tight.removed), Fraction(0))
+    assert tight.duration == Fraction(20) - removed and removed > 4
+    assert {cut.angle for cut in tight.cuts} == {"cam_host", "cam_guest"}
+    kinds = [(m.kind, m.note) for m in job.markers.markers]
+    assert kinds == [
+        ("pause", "Pauză 3,0 s"),
+        ("filler", "deci"),
+        ("filler", "ăă"),
+        ("pause", "Pauză 3,0 s"),
+    ]
+    assert any(message.startswith("Tight: 00:1") for message in job.logs)
+    assert "Marcaje: 0 verifică, 2 filler, 2 pauză" in job.logs
+    assert job.warnings == []
+
+
+def test_without_a_transcript_the_tight_project_is_the_main_one(tmp_path: Path) -> None:
+    job = run_step(tmp_path, **TWO_CAMERAS, turns=DIARIZED, duration=Fraction(20))
+    assert [(c.angle, c.start, c.end) for c in job.tight.cuts] == [
+        (c.angle, c.start, c.end) for c in job.cuts.cuts
+    ]
+    assert job.tight.removed == [] and job.markers.markers == []
+    assert "Fără transcript: proiectul tight nu taie nimic." in job.logs
+    assert job.warnings == []
+
+
+def test_a_transcript_without_words_is_a_warning(tmp_path: Path) -> None:
+    empty = Transcript(language="ro", model="test")
+    job = run_step(tmp_path, **TWO_CAMERAS, turns=DIARIZED, duration=Fraction(20), transcript=empty)
+    assert any("n-are cuvinte" in message for message in job.warnings)
+
+
+def test_a_pause_next_to_a_guessed_word_is_kept_and_marked(tmp_path: Path) -> None:
+    transcript = said(("a", 0, 1), ("b", 4, 5, None), ("c", 5, 20))
+    job = run_step(
+        tmp_path, **TWO_CAMERAS, turns=DIARIZED, duration=Fraction(20), transcript=transcript
+    )
+    assert job.tight.removed == []
+    first = job.markers.markers[0]
+    assert (first.kind, first.start) == ("check", Fraction(1))
+    assert any("timp ghicit" in message for message in job.warnings)
+
+
+def test_the_microphones_keep_what_they_hear(tmp_path: Path) -> None:
+    transcript = said(("a", 0, 1), ("b", 9, 20))
+    heard = [turn("host", 0, 9), turn("guest", 9, 20)]  # mic turns: someone is heard throughout
+    job = run_step(
+        tmp_path, **TWO_CAMERAS, turns=heard, duration=Fraction(20), transcript=transcript
+    )
+    assert job.tight.removed == []
+
+
+def test_new_jumpcut_settings_change_the_fingerprint() -> None:
+    step = EditorMainStep(REQUIRES)
+
+    def fingerprint(config: StudioConfig) -> str:
+        ctx = JobContext("ep", Path("."), Path("."), EpisodeConfig(), config, None, None)  # type: ignore[arg-type]
+        return step.fingerprint(ctx)
+
+    changed = StudioConfig()
+    changed.jumpcut.max_pause = 0.8
+    words = StudioConfig()
+    words.extras.marker_words = ["deci"]
+    assert len({fingerprint(StudioConfig()), fingerprint(changed), fingerprint(words)}) == 3
+
+
+def test_the_tight_project_keeps_every_rule_on_the_matrix(
+    edited: Callable[[str], Edited],
+) -> None:
+    for name in ALL_SCENARIOS:
+        result = edited(name)
+        tight = TightFile.model_validate_json((result.work_dir / "tight.json").read_text("utf-8"))
+        markers = MarkersFile.model_validate_json(
+            (result.work_dir / "markers.json").read_text("utf-8")
+        )
+        words = [
+            (w.start, w.end)
+            for segment in transcript_of(result.scenario, result.zero).segments
+            for w in segment.words
+        ]
+        fd = result.cuts.frame_duration
+        removed = sum((b - a for a, b in tight.removed), Fraction(0))
+        assert tight.source_duration == result.cuts.duration, name
+        assert tight.duration == result.cuts.duration - removed, name
+        for a, b in tight.removed:
+            assert all(b <= start or a >= end for start, end in words), (name, a, b)
+            assert is_frame_aligned(a, fd) and (
+                is_frame_aligned(b, fd) or b == tight.source_duration
+            )
+        for piece in tight.cuts:
+            assert any(c.start <= piece.start and piece.end <= c.end for c in result.cuts.cuts), (
+                name,
+                piece,
+            )
+        assert all(is_frame_aligned(m.start, fd) for m in markers.markers), name

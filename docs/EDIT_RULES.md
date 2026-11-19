@@ -53,10 +53,23 @@ When rules collide:
 - The tight project doesn't receive punch-ins.
 - The result is a **separate project** in the FCPXML; the main project remains untouched.
 
+Decisions (2026-11-20), in `edit_rules.plan_tight`, written by `editor(main)` to `tight.json`:
+- `tight.json` holds the pieces on the reference timeline, in order, with a gap wherever something was cut, plus the removed intervals; the project plays the pieces one after another, so it lasts the sum of the pieces.
+- A pause is where there is no transcript word and no **separate microphone** hears anyone (a laugh or an untranscribed „mhm” keeps its moment). Turns from diarization don't stop a cut: they span the real pauses too. The silence before the first word and after the last one goes too, without padding at the file's edge.
+- A pause next to a word whose time was interpolated (`score` null) is **not cut**: it gets a „verifică” marker and a `warning`.
+- A filler is isolated with a pause longer than `subtitles.pause_split` on both sides; a filler with an interpolated time, or next to one, stays. The filler's own microphone doesn't keep it.
+- The cuts shrink to whole frames, so they never reach into a word. Without a transcript nothing is cut.
+- min_shot in the tight project: pieces of one angle on both sides of a jump count as one shot; a shot under `min_shot` takes the angle of the longer neighbor that has image over all of it.
+
 ## 5. Markers and chapters
 - „verifică” ("check") markers (low confidence), „filler” markers (the words from `extras.marker_words` and the fillers from `subtitles.fillers`), „pauză” ("pause") markers (> `extras.long_pause`).
 - Chapters: `copywriter` proposes the topics from the transcript (short title + start time); in code, still in `copywriter`, they are aligned to the beginning of the nearest sentence and a minimum of 2 min between chapters is enforced, before `chapters.json` and `youtube.md` are written. `editor(shorts)` only reads `chapters.json` into the FCPXML.
 - The marker types and the exact attributes are taken from the FCPXML reference.
+
+Decisions (2026-11-20), in `edit_rules.plan_markers`, written by `editor(main)` to `markers.json` (kinds `check`, `filler`, `pause`, on the reference timeline, on frames):
+- „verifică”: every shot with `review` (low confidence), and every pause left in because of an interpolated time (as long as the pause).
+- „filler”: every occurrence of a filler from `subtitles.fillers` and of a word from `extras.marker_words`, diacritics and punctuation aside.
+- „pauză”: every silence between two words longer than `extras.long_pause`, as long as the silence; not the silence before the first word or after the last one.
 
 ## Cases to test
 - a single speaker, one / two / three cameras

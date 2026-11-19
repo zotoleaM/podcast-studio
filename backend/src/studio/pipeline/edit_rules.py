@@ -1,4 +1,5 @@
-"""The cuts of the main project (docs/EDIT_RULES.md section 1). Pure functions, rational times.
+"""The cuts of the main project (docs/EDIT_RULES.md section 1), of the tight project (section 4) and
+the markers (section 5). Pure functions, rational times.
 
 plan_cuts runs in passes, one per group of rules:
   intents     what each moment asks for: rules 2-6, without knowing the cameras
@@ -20,7 +21,8 @@ from math import floor
 from typing import Literal
 
 from studio.config import EditConfig
-from studio.models import ConfidenceInterval, CutReason, SpeakerTurn
+from studio.models import ConfidenceInterval, CutReason, MarkerKind, SpeakerTurn
+from studio.text import FillerMatcher, core, normalize_diacritics
 from studio.timeutil import snap_to_frame
 
 EditRules = EditConfig
@@ -466,3 +468,268 @@ def _merge_same_angle(cuts: Sequence[Cut]) -> list[Cut]:
 def _fraction(value: float) -> Fraction:
     """A config number as the rational it is written as: 0.15 is 3/20, not its nearest float."""
     return Fraction(str(value))
+
+
+# --- the tight project: jump-cut (section 4) ---
+
+
+@dataclass(frozen=True)
+class SpokenWord:
+    """A transcript word. `timed` is False where its time was interpolated, not aligned."""
+
+    text: str
+    start: Fraction
+    end: Fraction
+    timed: bool = True
+
+
+@dataclass(frozen=True)
+class TightRules:
+    max_pause: Fraction
+    padding: Fraction
+    remove_fillers: bool
+    filler_pause: Fraction  # a filler is isolated with a pause longer than this on both sides
+    min_shot: Fraction
+    fillers: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TightPlan:
+    """The pieces of the tight project on the reference timeline, in order, with a gap wherever
+    something was cut; what was cut; and the pauses left in because a word next to them has a
+    guessed time (they get a „verifică” marker)."""
+
+    cuts: list[Cut]
+    removed: list[Interval]
+    unsure: list[Interval]
+
+    @property
+    def duration(self) -> Fraction:
+        return sum((cut.duration for cut in self.cuts), Fraction(0))
+
+
+def plan_tight(
+    cuts: Sequence[Cut],
+    words: Sequence[SpokenWord],
+    turns: Sequence[SpeakerTurn],
+    rules: TightRules,
+    coverage: Coverage,
+    fd: Fraction,
+) -> TightPlan:
+    """The main cuts without the long pauses (and, if asked, without the isolated fillers).
+
+    A pause is where nobody's word is and no separate microphone hears anyone: a laugh or an
+    untranscribed „mhm” on a microphone keeps its moment. Turns from diarization don't count, they
+    span the real pauses too. Each pause keeps `padding` at both ends, the cut falls on frames and
+    never inside a word. The angles come from `cuts`; then min_shot is applied again.
+    """
+    if not cuts:
+        return TightPlan([], [], [])
+    if not words:  # without a transcript nothing tells a pause from talk
+        return TightPlan(list(cuts), [], [])
+    end = cuts[-1].end
+    ordered = sorted(words, key=lambda word: (word.start, word.end))
+    mics = [(turn.start, turn.end) for turn in turns if turn.source == "mic"]
+    candidates, unsure = _pauses(ordered, mics, end, rules)
+    if rules.remove_fillers:
+        candidates += _isolated_fillers(ordered, end, rules)
+    removed = _on_frames_inward(_union(candidates), fd, end)
+    pieces = _without(cuts, removed)
+    return TightPlan(_tight_min_shot(pieces, coverage, rules.min_shot), removed, unsure)
+
+
+def _pauses(
+    words: Sequence[SpokenWord], mics: Sequence[Interval], end: Fraction, rules: TightRules
+) -> tuple[list[Interval], list[Interval]]:
+    sound = _union([(word.start, word.end) for word in words] + list(mics))
+    silences = _gaps(sound, Fraction(0), end)
+    candidates: list[Interval] = []
+    unsure: list[Interval] = []
+    for start, stop in silences:
+        if stop - start <= rules.max_pause:
+            continue
+        before = [word for word in words if word.end <= start]
+        after = [word for word in words if word.start >= stop]
+        neighbors = ([max(before, key=lambda w: w.end)] if before else []) + (
+            [min(after, key=lambda w: w.start)] if after else []
+        )
+        if any(not word.timed for word in neighbors):
+            unsure.append((start, stop))
+            continue
+        lead = rules.padding if start > 0 else Fraction(0)
+        tail = rules.padding if stop < end else Fraction(0)
+        candidates.append((start + lead, stop - tail))
+    return candidates, unsure
+
+
+def _isolated_fillers(
+    words: Sequence[SpokenWord], end: Fraction, rules: TightRules
+) -> list[Interval]:
+    """An „ăă” with a pause before and after it goes, together with the pauses around it."""
+    is_filler = FillerMatcher(rules.fillers)
+    removed: list[Interval] = []
+    for index, word in enumerate(words):
+        before = words[index - 1] if index > 0 else None
+        after = words[index + 1] if index + 1 < len(words) else None
+        if not is_filler(word.text) or not all(w.timed for w in (word, before, after) if w):
+            continue
+        left = before.end if before else Fraction(0)
+        right = after.start if after else end
+        if word.start - left > rules.filler_pause and right - word.end > rules.filler_pause:
+            lead = rules.padding if before else Fraction(0)
+            tail = rules.padding if after else Fraction(0)
+            removed.append((left + lead, right - tail))
+    return removed
+
+
+def _union(intervals: Sequence[Interval]) -> list[Interval]:
+    merged: list[Interval] = []
+    for start, stop in sorted(i for i in intervals if i[1] > i[0]):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], stop))
+        else:
+            merged.append((start, stop))
+    return merged
+
+
+def _gaps(spans: Sequence[Interval], start: Fraction, end: Fraction) -> list[Interval]:
+    gaps: list[Interval] = []
+    position = start
+    for span_start, span_end in spans:
+        if span_start > position:
+            gaps.append((position, min(span_start, end)))
+        position = max(position, span_end)
+    if position < end:
+        gaps.append((position, end))
+    return [gap for gap in gaps if gap[1] > gap[0]]
+
+
+def _on_frames_inward(intervals: Sequence[Interval], fd: Fraction, end: Fraction) -> list[Interval]:
+    """Shrink each cut to whole frames, so it never reaches into what is kept."""
+    result: list[Interval] = []
+    for start, stop in intervals:
+        first = -floor(-start / fd) * fd
+        last = stop if stop >= end else floor(stop / fd) * fd
+        if last - first >= fd:
+            result.append((first, min(last, end)))
+    return result
+
+
+def _without(cuts: Sequence[Cut], removed: Sequence[Interval]) -> list[Cut]:
+    pieces: list[Cut] = []
+    for cut in cuts:
+        position = cut.start
+        for start, stop in removed:
+            if stop <= position or start >= cut.end:
+                continue
+            if start > position:
+                pieces.append(replace(cut, start=position, end=start))
+            position = max(position, stop)
+        if position < cut.end:
+            pieces.append(replace(cut, start=position, end=cut.end))
+    return pieces
+
+
+def _tight_min_shot(pieces: Sequence[Cut], coverage: Coverage, min_shot: Fraction) -> list[Cut]:
+    """A camera shown for less than min_shot of the tight project goes to a neighbor that has
+    image over all of it, the longer one first. Pieces of one angle on both sides of a jump count
+    as one shot."""
+    result = list(pieces)
+    while True:
+        runs = _runs(result)
+        candidates = []
+        for index, (first, last) in enumerate(runs):
+            length = sum((cut.duration for cut in result[first : last + 1]), Fraction(0))
+            receiver = _run_receiver(result, runs, index, coverage)
+            if length < min_shot and receiver is not None:
+                candidates.append((length, index, receiver))
+        if not candidates:
+            return result
+        _, index, receiver = min(candidates)
+        first, last = runs[index]
+        giver = result[runs[receiver][0]]
+        for position in range(first, last + 1):
+            result[position] = replace(result[position], angle=giver.angle, reason=giver.reason)
+
+
+def _runs(pieces: Sequence[Cut]) -> list[tuple[int, int]]:
+    runs: list[tuple[int, int]] = []
+    for index, piece in enumerate(pieces):
+        if runs and pieces[runs[-1][0]].angle == piece.angle:
+            runs[-1] = (runs[-1][0], index)
+        else:
+            runs.append((index, index))
+    return runs
+
+
+def _run_receiver(
+    pieces: Sequence[Cut], runs: Sequence[tuple[int, int]], index: int, coverage: Coverage
+) -> int | None:
+    first, last = runs[index]
+    able = []
+    for neighbor in (index - 1, index + 1):
+        if not 0 <= neighbor < len(runs):
+            continue
+        angle = pieces[runs[neighbor][0]].angle
+        if angle is not None and all(
+            coverage.covers(angle, piece.start, piece.end) for piece in pieces[first : last + 1]
+        ):
+            a, b = runs[neighbor]
+            able.append((sum((p.duration for p in pieces[a : b + 1]), Fraction(0)), -neighbor))
+    return -max(able)[1] if able else None
+
+
+# --- markers (section 5) ---
+
+
+@dataclass(frozen=True)
+class Marker:
+    kind: MarkerKind
+    start: Fraction
+    duration: Fraction
+    note: str
+
+
+def plan_markers(
+    cuts: Sequence[Cut],
+    words: Sequence[SpokenWord],
+    unsure: Sequence[Interval],
+    *,
+    fillers: Sequence[str],
+    marker_words: Sequence[str],
+    long_pause: Fraction,
+    fd: Fraction,
+) -> list[Marker]:
+    """„verifică” where confidence was low or a pause sits next to a guessed time; „filler” on
+    every filler and every marker word; „pauză” on every silence between words over
+    `long_pause`. On the reference timeline, on frames; the silence before the first word and
+    after the last one isn't a pause in the talk."""
+    markers = [
+        Marker("check", snap_to_frame(cut.start, fd), fd, "Încredere scăzută")
+        for cut in cuts
+        if cut.review
+    ]
+    markers += [
+        Marker("check", snap_to_frame(start, fd), _frames(stop - start, fd), "Timp ghicit, nu tai")
+        for start, stop in unsure
+    ]
+    is_filler = FillerMatcher(fillers)
+    marked = {core(normalize_diacritics(word)).lower() for word in marker_words if word.strip()}
+    ordered = sorted(words, key=lambda word: (word.start, word.end))
+    for word in ordered:
+        plain = core(normalize_diacritics(word.text))
+        if is_filler(word.text) or plain.lower() in marked:
+            markers.append(Marker("filler", snap_to_frame(word.start, fd), fd, plain))
+    spans = _union([(word.start, word.end) for word in ordered])
+    for (_, start), (stop, _) in pairwise(spans):
+        if stop - start > long_pause:
+            note = f"Pauză {float(stop - start):.1f} s".replace(".", ",")
+            markers.append(
+                Marker("pause", snap_to_frame(start, fd), _frames(stop - start, fd), note)
+            )
+    order = {"check": 0, "pause": 1, "filler": 2}
+    return sorted(markers, key=lambda marker: (marker.start, order[marker.kind]))
+
+
+def _frames(length: Fraction, fd: Fraction) -> Fraction:
+    return max(fd, snap_to_frame(length, fd))

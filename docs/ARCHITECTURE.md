@@ -21,6 +21,7 @@ podcast-studio/
 │   │   ├── config.py            # studio.toml + episodes/<ep>.toml + answers.json
 │   │   ├── models.py            # pydantic models for all JSONs
 │   │   ├── presets.py           # subtitle presets: loading, choice, colors for ASS and FCP
+│   │   ├── text.py              # Romanian text: diacritics, punctuation, fillers (subtitles and markers)
 │   │   ├── events.py            # Event, emit(), sinks (JSONL, SQLite, WebSocket)
 │   │   ├── approvals.py         # approval requests: terminal / server / --yes
 │   │   ├── orchestrator.py      # step order, cache, capabilities (retry deferred, see "The Step class")
@@ -105,7 +106,8 @@ class Step(Protocol):
 | `captions.json` | captioner | the preset and the cards `{start, end, speaker, words: [{text, start, end, line}]}` |
 | `cuts.json` | editor (main) | `frame_duration`, `duration` and the cuts `{angle, start, end, reason, review, transform?}` in rational times — the result of `plan_cuts`, without punch-ins; `angle` is null where no camera has image, `transform` comes with the virtual angles |
 | `punchins.json` | editor (shorts) | punch-in segments, applied over the cuts; not on the tight project |
-| `markers.json` | editor (main) | markers |
+| `markers.json` | editor (main) | markers `{kind: check/filler/pause, start, duration, note}` on frames, on the reference timeline |
+| `tight.json` | editor (main) | the tight project: pieces `{angle, start, end, reason, review}` on the reference timeline with gaps where pauses were cut, the removed intervals, `duration` = sum of the pieces |
 | `chapters.json` | copywriter | chapters aligned in code |
 | `shorts.json` | clipper | clip proposals + punchlines |
 | `shorts/previews/` | producer (preview mode, before approval) | low-resolution previews of the proposed clips |

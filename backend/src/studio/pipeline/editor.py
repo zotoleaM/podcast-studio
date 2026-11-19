@@ -1,7 +1,8 @@
-"""The editor agent, main part: from who speaks and what was filmed to cuts.json.
+"""The editor agent, main part: from who speaks and what was filmed to cuts.json, plus the tight
+project (tight.json) and the markers (markers.json).
 
-The cuts themselves are in edit_rules.py. This module only gathers what plan_cuts needs from the
-files of the job. Punch-ins, chapters and the final FCPXML come later, in editor(shorts).
+The rules themselves are in edit_rules.py. This module only gathers what they need from the files
+of the job. Punch-ins, chapters and the final FCPXML come later, in editor(shorts).
 """
 
 from collections.abc import Sequence
@@ -10,7 +11,7 @@ from typing import TypeVar
 
 from pydantic import BaseModel
 
-from studio.config import EpisodeConfig
+from studio.config import EpisodeConfig, StudioConfig
 from studio.fsutil import write_model
 from studio.models import (
     AgentId,
@@ -19,10 +20,14 @@ from studio.models import (
     CutEntry,
     CutsFile,
     Inventory,
+    MarkerEntry,
+    MarkersFile,
     Setup,
     Source,
     SpeakersFile,
     Sync,
+    TightFile,
+    Transcript,
 )
 from studio.pipeline.base import JobContext, Step
 from studio.pipeline.edit_rules import (
@@ -32,10 +37,16 @@ from studio.pipeline.edit_rules import (
     Coverage,
     Cut,
     Interval,
+    Marker,
+    SpokenWord,
+    TightPlan,
+    TightRules,
     plan_cuts,
+    plan_markers,
+    plan_tight,
 )
 from studio.pipeline.setup import usable_cameras
-from studio.timeutil import format_span, parse_time
+from studio.timeutil import format_clock, format_span, parse_time
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
@@ -129,7 +140,19 @@ class EditorMainStep(Step):
         self.name = "editor_main"
         self.agent: AgentId = "editor"
         self.requires = requires
-        self.produces = ["cuts.json"]
+        self.produces = ["cuts.json", "tight.json", "markers.json"]
+
+    def fingerprint(self, ctx: JobContext) -> str:
+        """The settings the cuts, the tight project and the markers follow."""
+        config = ctx.config
+        return "\n".join(
+            [
+                config.edit.model_dump_json(),
+                config.jumpcut.model_dump_json(),
+                config.subtitles.model_dump_json(include={"fillers", "pause_split"}),
+                config.extras.model_dump_json(include={"marker_words", "long_pause"}),
+            ]
+        )
 
     def run(self, ctx: JobContext) -> None:
         setup = ctx.setup
@@ -159,6 +182,66 @@ class EditorMainStep(Step):
         review = sum(1 for cut in cuts if cut.review)
         ctx.emit(self.agent, "log", f"Montaj: {len(cuts)} cadre, {review} de verificat")
 
+        words = self._words(ctx)
+        tight = plan_tight(cuts, words, speakers.turns, tight_rules(ctx.config), coverage, fd)
+        write_model(ctx.work_dir / "tight.json", tight_file(tight, cuts, fd))
+        markers = plan_markers(
+            cuts,
+            words,
+            tight.unsure,
+            fillers=ctx.config.subtitles.fillers,
+            marker_words=ctx.config.extras.marker_words,
+            long_pause=_fraction(ctx.config.extras.long_pause),
+            fd=fd,
+        )
+        write_model(ctx.work_dir / "markers.json", markers_file(markers, fd))
+        self._report_tight(ctx, tight, cuts, markers)
+
+    def _words(self, ctx: JobContext) -> list[SpokenWord]:
+        """The transcript's words; none if there is no transcript, said once, where it matters."""
+        path = ctx.work_dir / "transcript.json"
+        transcript = (
+            Transcript.model_validate_json(path.read_text(encoding="utf-8"))
+            if path.exists()
+            else None
+        )
+        words = spoken_words(transcript) if transcript is not None else []
+        if not words and (transcript is None or transcript.model is None):
+            # transcribe already said why there is no transcript
+            ctx.emit(self.agent, "log", "Fără transcript: proiectul tight nu taie nimic.")
+        elif not words:
+            ctx.emit(
+                self.agent, "warning", "Transcriptul n-are cuvinte: proiectul tight nu taie nimic."
+            )
+        return words
+
+    def _report_tight(
+        self, ctx: JobContext, tight: TightPlan, cuts: Sequence[Cut], markers: Sequence[Marker]
+    ) -> None:
+        if tight.unsure:
+            ctx.emit(
+                self.agent,
+                "warning",
+                f"{len(tight.unsure)} pauze lângă cuvinte cu timp ghicit: rămân în tight, cu „verifică”.",
+            )
+        source = cuts[-1].end if cuts else Fraction(0)
+        ctx.emit(
+            self.agent,
+            "log",
+            f"Tight: {format_clock(tight.duration)} din {format_clock(source)}, "
+            f"{len(tight.removed)} tăieturi",
+            artifact="tight.json",
+        )
+        counts = {
+            kind: sum(1 for m in markers if m.kind == kind) for kind in ("check", "filler", "pause")
+        }
+        ctx.emit(
+            self.agent,
+            "log",
+            f"Marcaje: {counts['check']} verifică, {counts['filler']} filler, {counts['pause']} pauză",
+            artifact="markers.json",
+        )
+
     def _warn_about_limits(
         self, ctx: JobContext, setup: Setup, cameras: Sequence[Source], cuts: Sequence[Cut]
     ) -> None:
@@ -180,6 +263,56 @@ class EditorMainStep(Step):
             )
             more = "…" if len(holes) > INTERVALS_IN_A_MESSAGE else ""
             ctx.emit(self.agent, "warning", f"Nicio cameră n-are imagine în: {shown}{more}.")
+
+
+def spoken_words(transcript: Transcript) -> list[SpokenWord]:
+    """A word without an aligned time (score None) is marked, so nothing is cut next to it."""
+    return [
+        SpokenWord(word.text, word.start, word.end, timed=word.score is not None)
+        for segment in transcript.segments
+        for word in segment.words
+        if word.text.strip()
+    ]
+
+
+def tight_rules(config: StudioConfig) -> TightRules:
+    return TightRules(
+        max_pause=_fraction(config.jumpcut.max_pause),
+        padding=_fraction(config.jumpcut.padding),
+        remove_fillers=config.jumpcut.remove_fillers,
+        filler_pause=_fraction(config.subtitles.pause_split),
+        min_shot=_fraction(config.edit.min_shot),
+        fillers=tuple(config.subtitles.fillers),
+    )
+
+
+def tight_file(tight: TightPlan, cuts: Sequence[Cut], fd: Fraction) -> TightFile:
+    return TightFile(
+        frame_duration=fd,
+        source_duration=cuts[-1].end if cuts else Fraction(0),
+        duration=tight.duration,
+        cuts=[
+            CutEntry(
+                angle=cut.angle, start=cut.start, end=cut.end, reason=cut.reason, review=cut.review
+            )
+            for cut in tight.cuts
+        ],
+        removed=list(tight.removed),
+    )
+
+
+def markers_file(markers: Sequence[Marker], fd: Fraction) -> MarkersFile:
+    return MarkersFile(
+        frame_duration=fd,
+        markers=[
+            MarkerEntry(kind=m.kind, start=m.start, duration=m.duration, note=m.note)
+            for m in markers
+        ],
+    )
+
+
+def _fraction(value: float) -> Fraction:
+    return Fraction(str(value))
 
 
 def _read(ctx: JobContext, name: str, model: type[ModelT]) -> ModelT:
