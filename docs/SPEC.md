@@ -20,7 +20,7 @@ Detection and limits: `docs/SETUP_DETECTION.md`.
   - **vertical/short projects** for each approved short, in the chosen formats (9:16, 4:5, 1:1), with a crop that follows the face, split screen on overlaps, and editable subtitles.
 - `shorts/short_XX_<format>.mp4` — rendered clips with burned-in subtitles and normalized volume.
 - `shorts/short_XX.json` — start/end, reason, hooks, title, description, hashtags.
-- `<job_id>.srt` — subtitles for the whole episode.
+- `captions.srt` — subtitles for the whole episode.
 - `youtube.md` — 10 scored titles, description, chapters with timestamps.
 - `thumbnails/` — candidate frames.
 - `report.md` — the setup mode used, the limits encountered, % of the episode with high confidence, what would improve the result.

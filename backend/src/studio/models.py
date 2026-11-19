@@ -4,6 +4,7 @@ A model is added here by the milestone that first reads or writes that file.
 """
 
 from fractions import Fraction
+from itertools import pairwise
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -337,6 +338,67 @@ class CutsFile(StrictModel):
     frame_duration: RationalTime
     duration: RationalTime
     cuts: list[CutEntry] = Field(default_factory=list)
+
+
+class TimedWord(StrictModel):
+    """A word on the reference timeline. It may hold a space: a glossary term like "Final Cut"."""
+
+    text: str = Field(min_length=1)
+    start: RationalTime
+    end: RationalTime
+
+    @model_validator(mode="after")
+    def is_a_real_word(self) -> "TimedWord":
+        if not self.text.strip():
+            raise ValueError("A word can't be only whitespace")
+        if self.end <= self.start:
+            raise ValueError(f"A word must end after it starts: {self.text!r} {self.start}")
+        return self
+
+
+class CaptionWord(TimedWord):
+    line: int = Field(ge=0)  # which line of its card it is on
+
+
+class CaptionCard(StrictModel):
+    """What is on screen at once: 1 to a few words, on one or more lines, of a single speaker."""
+
+    start: RationalTime
+    end: RationalTime
+    speaker: str | None  # None when nobody knows who speaks
+    words: list[CaptionWord] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def consistent(self) -> "CaptionCard":
+        if self.start != self.words[0].start or self.end != self.words[-1].end:
+            raise ValueError("A card lasts from its first word to its last")
+        lines = [word.line for word in self.words]
+        if lines[0] != 0 or any(b - a not in (0, 1) for a, b in pairwise(lines)):
+            raise ValueError(f"Line numbers must start at 0 and go up one at a time: {lines}")
+        return self
+
+    @property
+    def lines(self) -> list[str]:
+        rows: list[list[str]] = [[] for _ in range(self.words[-1].line + 1)]
+        for word in self.words:
+            rows[word.line].append(word.text)
+        return [" ".join(row) for row in rows]
+
+
+class CaptionsFile(StrictModel):
+    """captions.json: the cards of the whole episode, on the reference timeline."""
+
+    preset: str
+    cards: list[CaptionCard] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def cards_in_order(self) -> "CaptionsFile":
+        for previous, card in pairwise(self.cards):
+            if card.start < previous.end:
+                raise ValueError(
+                    f"Cards overlap: one ends at {previous.end}, the next starts at {card.start}"
+                )
+        return self
 
 
 class JobInfo(StrictModel):

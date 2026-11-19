@@ -9,6 +9,9 @@ from studio.models import (
     AgentId,
     ApprovalOption,
     ApprovalRequest,
+    CaptionCard,
+    CaptionsFile,
+    CaptionWord,
     Event,
     EventType,
     Setup,
@@ -140,3 +143,43 @@ def test_approval_request_needs_at_least_one_option() -> None:
 def test_approval_option_confidence_is_between_0_and_1() -> None:
     with pytest.raises(ValidationError):
         ApprovalOption(value="a", label="A", confidence=1.5)
+
+
+# --- captions.json ---
+
+
+def spoken(text: str, start: str, end: str) -> dict:
+    return {"text": text, "start": start, "end": end}
+
+
+@pytest.mark.parametrize(
+    "word",
+    [spoken("a", "1s", "1s"), spoken("  ", "0s", "1s"), {"text": "a", "start": 0.5, "end": "1s"}],
+)
+def test_a_caption_word_needs_text_a_duration_and_rational_times(word: dict) -> None:
+    with pytest.raises(ValidationError):
+        CaptionWord.model_validate(word | {"line": 0})
+
+
+def test_a_card_is_consistent_with_its_words() -> None:
+    words = [spoken("a", "0s", "1s") | {"line": 0}, spoken("b", "1s", "2s") | {"line": 1}]
+    card = CaptionCard.model_validate({"start": "0s", "end": "2s", "speaker": None, "words": words})
+    assert card.lines == ["a", "b"]
+    assert json.loads(card.model_dump_json())["end"] == "2s"
+    with pytest.raises(ValidationError, match="first word"):
+        CaptionCard.model_validate({"start": "0s", "end": "3s", "speaker": None, "words": words})
+    skipping = [words[0], words[1] | {"line": 2}]
+    with pytest.raises(ValidationError, match="Line numbers"):
+        CaptionCard.model_validate({"start": "0s", "end": "2s", "speaker": None, "words": skipping})
+
+
+def test_cards_may_not_overlap() -> None:
+    def card(start: str, end: str) -> dict:
+        word = spoken("a", start, end) | {"line": 0}
+        return {"start": start, "end": end, "speaker": "host", "words": [word]}
+
+    CaptionsFile.model_validate({"preset": "clean", "cards": [card("0s", "1s"), card("1s", "2s")]})
+    with pytest.raises(ValidationError, match="overlap"):
+        CaptionsFile.model_validate(
+            {"preset": "clean", "cards": [card("0s", "3/2s"), card("1s", "2s")]}
+        )

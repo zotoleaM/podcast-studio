@@ -20,6 +20,7 @@ podcast-studio/
 │   │   ├── cli.py               # typer: run / step / status / replay / approve / evaluate / tune / analytics / search
 │   │   ├── config.py            # studio.toml + episodes/<ep>.toml + answers.json
 │   │   ├── models.py            # pydantic models for all JSONs
+│   │   ├── presets.py           # subtitle presets: loading, choice, colors for ASS and FCP
 │   │   ├── events.py            # Event, emit(), sinks (JSONL, SQLite, WebSocket)
 │   │   ├── approvals.py         # approval requests: terminal / server / --yes
 │   │   ├── orchestrator.py      # step order, cache, capabilities (retry deferred, see "The Step class")
@@ -101,7 +102,7 @@ class Step(Protocol):
 | `faces.json` | vision | face tracks per camera |
 | `mapping.json` | vision | speaker → dedicated camera / track in the wide |
 | `confidence.json` | vision / diarize | confidence per interval |
-| `captions.json` | captioner | subtitle cards |
+| `captions.json` | captioner | the preset and the cards `{start, end, speaker, words: [{text, start, end, line}]}` |
 | `cuts.json` | editor (main) | `frame_duration`, `duration` and the cuts `{angle, start, end, reason, review, transform?}` in rational times — the result of `plan_cuts`, without punch-ins; `angle` is null where no camera has image, `transform` comes with the virtual angles |
 | `punchins.json` | editor (shorts) | punch-in segments, applied over the cuts; not on the tight project |
 | `markers.json` | editor (main) | markers |
