@@ -249,18 +249,31 @@ class _Detection:
     # --- sources ---
 
     def _build_sources(self) -> list[Source]:
-        """Sources named in episode.toml first, then automatic groups for the remaining files."""
+        """Sources whose files episode.toml lists first, then automatic groups for the rest.
+
+        A source named in episode.toml without `files` names the automatic group of the file with
+        that name, so giving a role to a camera that split its recording keeps all its files
+        together (ep02: the DJI's second file became a camera of its own).
+        """
         claimed: set[str] = set()
         groups: list[tuple[str | None, list[ClipInfo]]] = []
+        by_name: dict[str, EpisodeSource] = {}
         for source_id, override in self.episode.sources.items():
+            if not override.files:
+                by_name[source_id] = override
+                continue
             found = self._claim_override(source_id, override, claimed)
             if found:
                 groups.append((source_id, found))
                 claimed |= {clip.path for clip in found}
-                if override.offset_seconds is not None:
-                    self.offsets[source_id] = override.offset_seconds
+                self._note_offset(source_id, override)
         remaining = [clip for clip in self.inventory.clips if clip.path not in claimed]
-        groups += [(None, group) for group in group_clips(remaining, self.ask)]
+        for group in group_clips(remaining, self.ask):
+            stems = {PurePosixPath(clip.path).stem for clip in group}
+            name = next((source_id for source_id in by_name if source_id in stems), None)
+            if name is not None:
+                self._note_offset(name, by_name.pop(name))
+            groups.append((name, group))
 
         used = {source_id for source_id, _ in groups if source_id is not None}
         separate_audio = sum(1 for _, group in groups if group[0].kind == "audio")
@@ -272,15 +285,13 @@ class _Detection:
             sources.append(self._make_source(source_id, group, separate_audio))
         return sources
 
+    def _note_offset(self, source_id: str, override: EpisodeSource) -> None:
+        if override.offset_seconds is not None:
+            self.offsets[source_id] = override.offset_seconds
+
     def _claim_override(
         self, source_id: str, override: EpisodeSource, claimed: set[str]
     ) -> list[ClipInfo]:
-        if not override.files:
-            return [
-                clip
-                for clip in self.inventory.clips
-                if clip.path not in claimed and PurePosixPath(clip.path).stem == source_id
-            ]
         found = []
         for path in override.files:
             clip = self.clips.get(path)

@@ -558,6 +558,29 @@ def test_episode_toml_source_without_files_matches_by_name() -> None:
     assert setup.sources[0].shows == ["a", "b"]
 
 
+def test_a_role_by_name_keeps_a_split_camera_together() -> None:
+    """Like ep02: giving the DJI its role by name split its second file into a camera of its own."""
+    episode = EpisodeConfig(
+        speakers=speakers("a", "b"),
+        sources={"DJI_20260607171252_0001_D-004": EpisodeSource(role="wide")},
+    )
+    clips = [
+        video(
+            "DJI_20260607171252_0001_D-004.MP4", duration="3505.6s", created="2026-06-07T14:12:53Z"
+        ),
+        video("DJI_20260607181118_0002_D.MP4", duration="258s", created="2026-06-07T15:11:20Z"),
+    ]
+    setup, asked = detect(clips, episode)
+    assert [(s.id, s.clips) for s in setup.sources] == [
+        (
+            "DJI_20260607171252_0001_D-004",
+            ["DJI_20260607171252_0001_D-004.MP4", "DJI_20260607181118_0002_D.MP4"],
+        )
+    ]
+    assert setup.sources[0].shows == ["a", "b"]
+    assert not [request for request in asked if request.id.startswith("setup.shows")]
+
+
 def test_episode_toml_missing_file_warns() -> None:
     episode = EpisodeConfig(
         speakers=speakers("a"),

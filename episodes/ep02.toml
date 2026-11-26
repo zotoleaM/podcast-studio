@@ -1,0 +1,15 @@
+# ep02: Alex (host) with Gabi. Spoken in Romanian. The DJI is the wide, in two files (one
+# recording that the camera split); each phone films one person.
+
+[[speakers]]
+id = "speaker_1"                  # the ids match the answers already given for this job
+name = "Alex"
+camera = "IMG_0547-003"
+
+[[speakers]]
+id = "speaker_2"
+name = "Gabi"
+camera = "IMG_6146-001"
+
+[sources.DJI_20260607171252_0001_D-004]
+role = "wide"
