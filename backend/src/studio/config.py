@@ -124,6 +124,9 @@ class ShortsConfig(StrictModel):
     max_count: int = 8
     min_seconds: float = 20
     max_seconds: float = 60
+    # A silence this long ends a sentence for the clipper, even without a full stop (an English
+    # transcript may come with little punctuation).
+    sentence_pause: float = 0.8
     require_approval: bool = True
 
 

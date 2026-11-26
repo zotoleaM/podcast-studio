@@ -88,6 +88,7 @@ min_count = 3
 max_count = 8
 min_seconds = 20
 max_seconds = 60
+sentence_pause = 0.8              # a silence this long ends a sentence, even without a full stop
 require_approval = true           # false or --yes = automatically approve top N
 
 [subtitles]                       # docs/SUBTITLES.md
