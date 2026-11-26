@@ -17,6 +17,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
+from studio.config import spoken_language as config_spoken_language
 from studio.fsutil import atomic_write_text, cache_key, write_model
 from studio.models import AgentId, Transcript, TranscriptSegment, TranscriptWord
 from studio.pipeline import whisperx_backend
@@ -65,8 +66,7 @@ def glossary_prompt(ctx: JobContext) -> str | None:
 
 
 def spoken_language(ctx: JobContext) -> str:
-    """The episode's own language wins over the default: one episode may be in English."""
-    return ctx.episode.language or ctx.config.transcribe.language
+    return config_spoken_language(ctx.config, ctx.episode)
 
 
 def transcript_from_whisperx(

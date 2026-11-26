@@ -150,3 +150,14 @@ def test_a_broken_file_in_the_repo_is_a_config_error(tmp_path: Path) -> None:
     (tmp_path / "episodes" / "ep01.toml").write_text("unknown_key = 1\n", encoding="utf-8")
     with pytest.raises(ConfigError):
         load_episode(source, tmp_path)
+
+
+def test_the_fillers_follow_the_language_spoken_in_the_episode() -> None:
+    from studio.config import EpisodeConfig, episode_fillers
+
+    config = StudioConfig()
+    assert "ăă" in episode_fillers(config, EpisodeConfig())  # Romanian by default
+    english = episode_fillers(config, EpisodeConfig(language="en"))
+    assert "um" in english and "ăă" not in english
+    # a language without a list of its own uses the default one
+    assert episode_fillers(config, EpisodeConfig(language="de")) == config.subtitles.fillers

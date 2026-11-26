@@ -14,7 +14,7 @@ from math import floor
 from pathlib import Path
 from typing import Protocol
 
-from studio.config import find_root
+from studio.config import episode_fillers, find_root
 from studio.fsutil import atomic_write_text, write_model
 from studio.models import (
     AgentId,
@@ -367,7 +367,7 @@ class CaptionsStep(Step):
             )
         words = apply_glossary(words, ctx.episode.glossary)
         words = self._proofread(ctx, words, subtitles.llm_proofread)
-        words = remove_fillers(words, subtitles.fillers)
+        words = remove_fillers(words, episode_fillers(ctx.config, ctx.episode))
         words = assign_speakers(words, speakers.turns)
         if words and not speakers.turns:
             self._warn(ctx, "Nu știu cine vorbește: subtitrările se despart doar la pauze.")
@@ -400,7 +400,8 @@ class CaptionsStep(Step):
         preset = path.read_text(encoding="utf-8") if path.is_file() else "missing"
         proofreader = "llm" if (self.proofreader or load_proofreader()) else "no llm"
         settings = ctx.config.subtitles.model_dump_json()
-        return "\n".join([name, preset, settings, proofreader, *ctx.episode.glossary])
+        fillers = ",".join(episode_fillers(ctx.config, ctx.episode))
+        return "\n".join([name, preset, settings, fillers, proofreader, *ctx.episode.glossary])
 
     def _directory(self) -> Path:
         return self.presets or presets_dir(find_root())

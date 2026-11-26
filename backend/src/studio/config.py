@@ -131,7 +131,11 @@ class SubtitlesConfig(StrictModel):
     default_preset: str = "bold-pop"
     llm_proofread: bool = False
     pause_split: float = 0.3
+    # For Romanian and for any language without a list of its own in fillers_by_language.
     fillers: list[str] = Field(default_factory=lambda: ["ăă", "ăăm", "îî", "mm", "hmm"])
+    fillers_by_language: dict[str, list[str]] = Field(
+        default_factory=lambda: {"en": ["uh", "um", "uhm", "er", "erm", "hmm", "mm"]}
+    )
     fcp_mode: Literal["titles", "captions"] = "titles"
     fcp_title_name: str = "Studio Caption"
 
@@ -205,6 +209,17 @@ class EpisodeConfig(StrictModel):
     glossary: list[str] = Field(default_factory=list)
     speakers: list[EpisodeSpeaker] = Field(default_factory=list)
     sources: dict[str, EpisodeSource] = Field(default_factory=dict)
+
+
+def spoken_language(config: "StudioConfig", episode: EpisodeConfig) -> str:
+    """The episode's own language wins over the default: one episode may be in English."""
+    return episode.language or config.transcribe.language
+
+
+def episode_fillers(config: "StudioConfig", episode: EpisodeConfig) -> list[str]:
+    """The fillers of the language spoken in the episode: „ăă” in Romanian, "um" in English."""
+    subtitles = config.subtitles
+    return subtitles.fillers_by_language.get(spoken_language(config, episode), subtitles.fillers)
 
 
 def find_root() -> Path:

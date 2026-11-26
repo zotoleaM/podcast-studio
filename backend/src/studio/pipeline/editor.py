@@ -11,7 +11,7 @@ from typing import TypeVar
 
 from pydantic import BaseModel
 
-from studio.config import EpisodeConfig, StudioConfig
+from studio.config import EpisodeConfig, StudioConfig, episode_fillers
 from studio.fsutil import write_model
 from studio.models import (
     AgentId,
@@ -149,7 +149,8 @@ class EditorMainStep(Step):
             [
                 config.edit.model_dump_json(),
                 config.jumpcut.model_dump_json(),
-                config.subtitles.model_dump_json(include={"fillers", "pause_split"}),
+                config.subtitles.model_dump_json(include={"pause_split"}),
+                ",".join(episode_fillers(config, ctx.episode)),
                 config.extras.model_dump_json(include={"marker_words", "long_pause"}),
             ]
         )
@@ -183,13 +184,15 @@ class EditorMainStep(Step):
         ctx.emit(self.agent, "log", f"Montaj: {len(cuts)} cadre, {review} de verificat")
 
         words = self._words(ctx)
-        tight = plan_tight(cuts, words, speakers.turns, tight_rules(ctx.config), coverage, fd)
+        tight = plan_tight(
+            cuts, words, speakers.turns, tight_rules(ctx.config, ctx.episode), coverage, fd
+        )
         write_model(ctx.work_dir / "tight.json", tight_file(tight, cuts, fd))
         markers = plan_markers(
             cuts,
             words,
             tight.unsure,
-            fillers=ctx.config.subtitles.fillers,
+            fillers=episode_fillers(ctx.config, ctx.episode),
             marker_words=ctx.config.extras.marker_words,
             long_pause=_fraction(ctx.config.extras.long_pause),
             fd=fd,
@@ -275,14 +278,14 @@ def spoken_words(transcript: Transcript) -> list[SpokenWord]:
     ]
 
 
-def tight_rules(config: StudioConfig) -> TightRules:
+def tight_rules(config: StudioConfig, episode: EpisodeConfig) -> TightRules:
     return TightRules(
         max_pause=_fraction(config.jumpcut.max_pause),
         padding=_fraction(config.jumpcut.padding),
         remove_fillers=config.jumpcut.remove_fillers,
         filler_pause=_fraction(config.subtitles.pause_split),
         min_shot=_fraction(config.edit.min_shot),
-        fillers=tuple(config.subtitles.fillers),
+        fillers=tuple(episode_fillers(config, episode)),
     )
 
 

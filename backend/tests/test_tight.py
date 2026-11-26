@@ -320,3 +320,38 @@ def test_markers_are_on_frames_and_in_order() -> None:
     assert all((m.start / FD).denominator == 1 for m in found)
     assert all((m.duration / FD).denominator == 1 and m.duration >= FD for m in found)
     assert [m.start for m in found] == sorted(m.start for m in found)
+
+
+# --- fillers: someone else's microphone, the language, and the neighbors of a pause ---
+
+
+def test_a_filler_stays_if_someone_else_is_heard_around_it() -> None:
+    """The guest laughs while the host says „ăă”: that moment stays, as it does for any pause."""
+    words = say(("deci", 0, 1), ("ăă", 1.4, 1.7), ("bine", 2.1, 3))
+    turns = [
+        SpeakerTurn(speaker="host", start=F("1.4"), end=F("1.7"), source="mic"),
+        SpeakerTurn(speaker="guest", start=F("1.8"), end=F("2.0"), source="mic"),
+    ]
+    assert tight(one_shot(3), words, turns, remove_fillers=True).removed == []
+
+
+def test_the_filler_speakers_own_microphone_doesnt_keep_it() -> None:
+    words = say(("deci", 0, 1), ("ăă", 1.4, 1.7), ("bine", 2.1, 3))
+    own = [SpeakerTurn(speaker="host", start=F("1.4"), end=F("1.7"), source="mic")]
+    plan = tight(one_shot(3), words, own, remove_fillers=True)
+    assert plan.removed == [(F(28, 25), F(49, 25))]
+
+
+def test_an_english_filler_goes_with_the_english_list() -> None:
+    words = say(("so", 0, 1), ("um,", 1.4, 1.7), ("yes", 2.1, 3))
+    assert tight(one_shot(3), words, remove_fillers=True).removed == []  # the Romanian list
+    english = tight(one_shot(3), words, remove_fillers=True, fillers=("uh", "um"))
+    assert english.removed == [(F(28, 25), F(49, 25))]
+
+
+def test_the_neighbor_before_a_pause_is_the_word_that_ends_last() -> None:
+    """Overlapping speech: the word that starts last before the pause isn't the one ending last."""
+    words = say(("lung", 0, 2, False), ("scurt", 0.5, 1), ("după", 4, 5))
+    plan = tight(one_shot(5), words)
+    assert plan.removed == []  # the long word ends the talk before the pause, and it is guessed
+    assert plan.unsure == [(F(2), F(4))]

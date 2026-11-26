@@ -13,6 +13,7 @@ When rules collide, showing a camera without image is the one thing never done: 
 min_shot and lead-in, and min_shot wins over lead-in.
 """
 
+from bisect import bisect_left, bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
@@ -529,10 +530,11 @@ def plan_tight(
         return TightPlan(list(cuts), [], [])
     end = cuts[-1].end
     ordered = sorted(words, key=lambda word: (word.start, word.end))
-    mics = [(turn.start, turn.end) for turn in turns if turn.source == "mic"]
+    mic_turns = [turn for turn in turns if turn.source == "mic"]
+    mics = [(turn.start, turn.end) for turn in mic_turns]
     candidates, unsure = _pauses(ordered, mics, end, rules)
     if rules.remove_fillers:
-        candidates += _isolated_fillers(ordered, end, rules)
+        candidates += _isolated_fillers(ordered, mic_turns, end, rules)
     removed = _on_frames_inward(_union(candidates), fd, end)
     pieces = _without(cuts, removed)
     return TightPlan(_tight_min_shot(pieces, coverage, rules.min_shot), removed, unsure)
@@ -543,15 +545,20 @@ def _pauses(
 ) -> tuple[list[Interval], list[Interval]]:
     sound = _union([(word.start, word.end) for word in words] + list(mics))
     silences = _gaps(sound, Fraction(0), end)
+    # The neighbors of each pause by binary search, not a pass over every word: an episode of a
+    # few hours has tens of thousands of words and thousands of pauses.
+    starts = [word.start for word in words]  # `words` is sorted by start
+    by_end = sorted(words, key=lambda word: word.end)
+    ends = [word.end for word in by_end]
     candidates: list[Interval] = []
     unsure: list[Interval] = []
     for start, stop in silences:
         if stop - start <= rules.max_pause:
             continue
-        before = [word for word in words if word.end <= start]
-        after = [word for word in words if word.start >= stop]
-        neighbors = ([max(before, key=lambda w: w.end)] if before else []) + (
-            [min(after, key=lambda w: w.start)] if after else []
+        last_before = bisect_right(ends, start)  # the word ending last, at or before the pause
+        first_after = bisect_left(starts, stop)  # the first word starting at or after it
+        neighbors = ([by_end[last_before - 1]] if last_before else []) + (
+            [words[first_after]] if first_after < len(words) else []
         )
         if any(not word.timed for word in neighbors):
             unsure.append((start, stop))
@@ -563,9 +570,13 @@ def _pauses(
 
 
 def _isolated_fillers(
-    words: Sequence[SpokenWord], end: Fraction, rules: TightRules
+    words: Sequence[SpokenWord], mic_turns: Sequence[SpeakerTurn], end: Fraction, rules: TightRules
 ) -> list[Interval]:
-    """An „ăă” with a pause before and after it goes, together with the pauses around it."""
+    """An „ăă” with a pause before and after it goes, together with the pauses around it.
+
+    Not if somebody else's microphone hears anything around it (a laugh, an „mhm”): that moment
+    stays, as it does for any pause. The filler's own microphone doesn't keep it.
+    """
     is_filler = FillerMatcher(rules.fillers)
     removed: list[Interval] = []
     for index, word in enumerate(words):
@@ -575,11 +586,37 @@ def _isolated_fillers(
             continue
         left = before.end if before else Fraction(0)
         right = after.start if after else end
+        if _someone_else_heard(word, mic_turns, left, right):
+            continue
         if word.start - left > rules.filler_pause and right - word.end > rules.filler_pause:
             lead = rules.padding if before else Fraction(0)
             tail = rules.padding if after else Fraction(0)
             removed.append((left + lead, right - tail))
     return removed
+
+
+def _someone_else_heard(
+    word: SpokenWord, mic_turns: Sequence[SpeakerTurn], left: Fraction, right: Fraction
+) -> bool:
+    """True if a microphone other than the filler speaker's hears anything in (left, right).
+
+    The speaker is the one whose microphone hears the filler longest; with no microphone on it,
+    every microphone counts as somebody else's.
+    """
+    owner = max(
+        (turn for turn in mic_turns if _overlap(turn, word.start, word.end) > 0),
+        key=lambda turn: _overlap(turn, word.start, word.end),
+        default=None,
+    )
+    return any(
+        _overlap(turn, left, right) > 0
+        for turn in mic_turns
+        if owner is None or turn.speaker != owner.speaker
+    )
+
+
+def _overlap(turn: SpeakerTurn, start: Fraction, end: Fraction) -> Fraction:
+    return min(turn.end, end) - max(turn.start, start)
 
 
 def _union(intervals: Sequence[Interval]) -> list[Interval]:

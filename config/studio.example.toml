@@ -94,7 +94,8 @@ require_approval = true           # false or --yes = automatically approve top N
 default_preset = "bold-pop"
 llm_proofread = false
 pause_split = 0.3
-fillers = ["ăă", "ăăm", "îî", "mm", "hmm"]   # ("uh", "um", "er", "mm", "hmm")
+fillers = ["ăă", "ăăm", "îî", "mm", "hmm"]   # Romanian, and any language without its own list below
+fillers_by_language = { en = ["uh", "um", "uhm", "er", "erm", "hmm", "mm"] }   # by `language` in episodes/<ep>.toml
 fcp_mode = "titles"               # "titles" (Motion template) or "captions"
 fcp_title_name = "Studio Caption"
 
