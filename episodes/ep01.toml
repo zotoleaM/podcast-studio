@@ -1,0 +1,15 @@
+# ep01: Adrian interviewed at the 20-year event. Spoken in Romanian.
+# Both cameras show both people; the Mini camera faces Adrian, and films the interviewer from
+# behind, so it is Adrian's camera. The DJI (4K) is the wide.
+
+[[speakers]]
+id = "speaker_1"                  # the ids match the answers already given for this job
+name = "Adrian"
+camera = "Mini_Unfilter_Talks_Event_Kupelo"
+
+[[speakers]]
+id = "speaker_2"
+name = "Intervievator"
+
+[sources.DJI_20260911163920_0021_D]
+role = "wide"

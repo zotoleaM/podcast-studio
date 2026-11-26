@@ -1,3 +1,17 @@
-# ep03: the golf episode, with the host and one guest. Spoken in English.
+# ep03: the golf episode, Alex (host) with Oskan Baikal. Spoken in English.
+# 0002 shows both of them: the wide. 0058 faces Alex most of the time (it moves, and near the end
+# it turns to Oskan; until vision exists, it stays Alex's camera).
 language = "en"
 glossary = ["Oskan Baikal"]
+
+[[speakers]]
+id = "speaker_1"                  # the ids match the answers already given for this job
+name = "Alex"
+camera = "DJI_20260830175915_0058_D"
+
+[[speakers]]
+id = "speaker_2"
+name = "Oskan Baikal"
+
+[sources.DJI_20260830175907_0002_D]
+role = "wide"
