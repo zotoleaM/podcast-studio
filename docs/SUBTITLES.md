@@ -48,7 +48,33 @@ The preset is chosen on the CLI (`--subtitle-preset`, an unknown name is refused
   - `karaoke` → the whole card visible, the active word colored with `\k` / `\kf` (durations in centiseconds)
   - `word-by-word` → each word appears when it is spoken
 - `producer` burns in the subtitles: `-vf "...,subtitles=short_XX.ass:fontsdir=<assets/fonts>"`. First check that FFmpeg has libass (`ffmpeg -filters | grep subtitles`).
-- The fonts in `assets/fonts/` (free licenses, e.g. Google Fonts), with `CREDITS.md`.
+- The fonts in `assets/fonts/` (free licenses, e.g. Google Fonts): see "Fonts" below.
+
+## Fonts (`assets/fonts/`)
+- The font files sit **directly** in `assets/fonts/`, named as Google Fonts does: `<Family without spaces>-<Style>.ttf` (`Inter-Bold.ttf`, `Montserrat-Regular.ttf`). libass reads `fontsdir` without its subfolders, so a folder per family wouldn't be seen.
+- The **static** TTFs Regular and Bold: libass can't choose a weight from a variable font, so it would fake the bold.
+- The licenses and the credits are in `assets/fonts/licenses/` (`<Family>-OFL.txt`, `CREDITS.md`: source, version, license); libass ignores a folder there.
+- FFmpeg gets `fontsdir=assets/fonts`, so libass finds the fonts without installing them on the system.
+- Two checks, because libass changes the font without saying so:
+  - before rendering, `presets.font_files(font, fonts_dir)`: no file for the preset's family → `warning` `FONT_MISSING` („fontul X lipsește din assets/fonts; libass va folosi un font de sistem”), and the render continues;
+  - after rendering, the `fontselect` lines of libass (FFmpeg at `-v info`, read by `media.font_choices`): a font from `fontsdir` is named by itself, a system font by its path. Any system font → `warning` („libass a folosit NotoSans-Bold.ttf pentru Montserrat…”), even one of the same family installed on the computer.
+- FFmpeg without libass (no `subtitles` filter) is a missing required tool: it stops, with FFmpeg's real output.
+
+## Preview (`studio subtitle-preview`)
+A tool for choosing and tuning a preset on a real episode, before `producer` exists. It isn't a pipeline step: it has no cache, the orchestrator doesn't run it, and it writes nothing another step reads.
+
+```bash
+uv run studio subtitle-preview --job ep03 [--preset bold-pop] [--start 754.5] [--seconds 20] [--format 9:16]
+```
+- `--preset`: chosen as for the job (CLI → episode → `default_preset`); an unknown name is refused. If it differs from the `preset` of `captions.json`, the words of `captions.json` (already after glossary, proofreading and fillers) are grouped again in memory with `group_cards` for that preset; `captions.json` doesn't change.
+- `--start` (seconds on the reference timeline): default = the start of the first card. `--seconds`: default 20, cut at the end of `audio.wav`. A start outside `audio.wav` is refused.
+- `--format`: `9:16` (1080×1920, default), `4:5` (1080×1350), `1:1` (1080×1080); anything else is refused.
+- Inputs from `work/<job>/`: `captions.json` (missing → stops with „rulează întâi `studio step captions`”), `audio.wav`, `setup.json`, `sync.json`, `cuts.json` if it exists.
+- **Camera: a single clip for the whole interval, not the edit.** Candidates in order: the angle with the most time in `cuts.json` over the interval, then the wide (the camera whose `shows` has all the speakers), then the other cameras. The first one with a clip (not excluded, its CFR copy if it has one) that covers the whole interval wins; the clip's local time = start − offset from `sync.json`. None covers it → black background with a `warning` (only audio and subtitles).
+- Frame: a centered crop to the format's aspect, then scaled to its size (no face tracking: that comes with `vision`). The ASS is `build_ass(cards, start, start + seconds, preset, width, height)`.
+- Sound: `audio.wav` for the same interval (mono 16 kHz: it's for checking the timing, not the sound).
+- Output: `work/<job>/previews/subtitles/<preset>_<format>_<start>s.mp4` (e.g. `bold-pop_9x16_754.5s.mp4`), with its `.ass` next to it, H.264 + AAC. Not in `out/`, which only has deliverables. The path is printed at the end.
+- FFmpeg only through `media.py` (`render_subtitle_preview`); the logic (choosing the camera, the interval, the name) is in pure functions in `studio/subtitle_preview.py`. Warnings are printed in the terminal, in Romanian.
 
 ## Variant 2: Motion titles in FCPXML (editable in FCP)
 Manual steps (me, once):
@@ -70,3 +96,6 @@ In the generator:
 - LLM proofreading rejects replacements that change the number of words (test with mock LLM response)
 - valid ASS: parsed back, increasing times, karaoke = the sum of `\k` equal to the card's duration (±1 cs)
 - FCPXML: `fcpxml-reviewer` also checks the titles against `reference_title.fcpxml`
+- fonts: every preset's font is in `assets/fonts/` (Regular + Bold + license); a missing family gives `FONT_MISSING`; the `fontselect` lines are told apart (fontsdir / system)
+- preview (fast): the camera choice (cuts → wide → others → black), the interval cut at the end of the audio, the file name, regrouping for another preset
+- preview (`-m media`, on the synthetic fixtures, nothing from `samples/`): the MP4 has the format's size and the asked duration (±1 frame), and the subtitle area of a frame with a card differs from the same frame rendered without subtitles

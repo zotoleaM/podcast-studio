@@ -14,6 +14,9 @@ from studio.config import ConfigError, EpisodeConfig, StudioConfig
 from studio.models import StrictModel
 
 PRESETS_DIR = Path("presets") / "subtitles"
+# Flat, because libass reads fontsdir without its subfolders; the licenses sit in licenses/.
+FONTS_DIR = Path("assets") / "fonts"
+FONT_SUFFIXES = (".ttf", ".otf")
 
 HexColor = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
 Position = Literal["bottom", "center", "lower-third"]
@@ -41,6 +44,24 @@ class SubtitlePreset(StrictModel):
 
 def presets_dir(root: Path) -> Path:
     return root / PRESETS_DIR
+
+
+def fonts_dir(root: Path) -> Path:
+    return root / FONTS_DIR
+
+
+def font_files(font: str, directory: Path) -> list[Path]:
+    """A family's files in assets/fonts/, named as Google Fonts does: "Open Sans" → OpenSans-Bold.ttf."""
+    prefix = f"{font.replace(' ', '')}-".casefold()
+    if not directory.is_dir():
+        return []
+    return sorted(
+        path
+        for path in directory.iterdir()
+        if path.is_file()
+        and path.suffix.casefold() in FONT_SUFFIXES
+        and path.name.casefold().startswith(prefix)
+    )
 
 
 def available_presets(directory: Path) -> list[str]:

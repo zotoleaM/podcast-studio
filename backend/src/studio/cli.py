@@ -3,6 +3,7 @@
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from fractions import Fraction
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -21,11 +22,19 @@ from studio.config import (
 )
 from studio.events import EventBus
 from studio.fsutil import missing_disk, write_model
+from studio.media import MediaError
 from studio.models import JOB_ID_PATTERN, Event, JobInfo
 from studio.orchestrator import JobFailed, run_job, run_single_step
 from studio.pipeline.base import JobContext
 from studio.pipeline.dummy import pipeline_steps
-from studio.presets import available_presets, presets_dir
+from studio.presets import (
+    available_presets,
+    choose_preset_name,
+    fonts_dir,
+    load_preset,
+    presets_dir,
+)
+from studio.subtitle_preview import DEFAULT_FORMAT, FORMATS, PreviewError, make_preview
 
 USAGE_ERROR = 2
 JOB_ERROR = 1
@@ -99,6 +108,69 @@ def step(
             run_single_step(ctx, steps, name, force=force)
     except JobFailed as exc:
         _fail(ctx, exc)
+
+
+@app.command("subtitle-preview")
+def subtitle_preview(
+    job: JobOption,
+    preset: Annotated[
+        str | None,
+        typer.Option("--preset", help="Subtitle preset; default: as for the job."),
+    ] = None,
+    start: Annotated[
+        float | None,
+        typer.Option("--start", help="Seconds on the reference timeline; default: the first card."),
+    ] = None,
+    seconds: Annotated[float, typer.Option("--seconds", help="How long the preview is.")] = 20,
+    aspect: Annotated[
+        str, typer.Option("--format", help=f"Frame: {', '.join(FORMATS)}.")
+    ] = DEFAULT_FORMAT,
+) -> None:
+    """Burn a preset into a few seconds of the episode: work/<job>/previews/subtitles/."""
+    if not re.fullmatch(JOB_ID_PATTERN, job):
+        _usage_error(f"--job invalid: {job!r}. Sunt permise litere, cifre, _ și -.")
+    if aspect not in FORMATS:
+        _usage_error(f"Format necunoscut: {aspect}. Formate: {', '.join(FORMATS)}")
+    root = find_root()
+    known = available_presets(presets_dir(root))
+    if preset is not None and preset not in known:
+        _usage_error(f"Presetare necunoscută: {preset}. Presetări: {', '.join(known) or 'niciuna'}")
+    try:
+        config = load_config(root)
+        work_dir = job_dir(config, root, job)
+        _stop_if_disk_missing(work_dir)
+        info = work_dir / "job.json"
+        if not info.is_file():
+            _usage_error(f"Jobul {job} nu există încă în {work_dir}.")
+        bound = JobInfo.model_validate_json(info.read_text(encoding="utf-8")).source
+        episode = load_episode(bound, root)
+        style = load_preset(choose_preset_name(config, episode, preset), presets_dir(root))
+    except ConfigError as exc:
+        typer.echo(f"Configurație invalidă: {exc}", err=True)
+        raise typer.Exit(JOB_ERROR) from exc
+    try:
+        preview = make_preview(
+            work_dir,
+            fonts_dir(root),
+            config,
+            episode,
+            style,
+            start=None if start is None else Fraction(str(start)),
+            seconds=Fraction(str(seconds)),
+            aspect=aspect,
+        )
+    except PreviewError as exc:
+        _usage_error(str(exc))
+    except MediaError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(JOB_ERROR) from exc
+    for warning in preview.warnings:
+        typer.echo(f"Atenție: {warning}", err=True)
+    camera = preview.shot.source if preview.shot else "fără cameră"
+    typer.echo(
+        f"Preview {style.name}, {aspect}, {float(preview.start):g}–{float(preview.end):g} s "
+        f"({camera}): {preview.path}"
+    )
 
 
 def _build_context(

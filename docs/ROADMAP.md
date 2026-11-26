@@ -55,7 +55,7 @@ From this milestone, everything related to Final Cut moves to the Mac.
 ## Milestone 5 — Subtitles + presets (4–6 days)
 Specification: `docs/SUBTITLES.md`.
 - [ ] `captioner` (diacritics, glossary, cards, optional LLM proofreading): writes only `captions.json` and `.srt` — done and tested on hand-written transcripts, for every speaker strategy; in the flow since `transcribe` is real, with `--subtitle-preset`; open until `llm.py` gives the proofreader and it has run on a real episode
-- [ ] presets, ASS with animations generated after approval, burned in by `producer` — presets, colors and `build_ass` with all the animations done, and FFmpeg burns the file in a test; open until `producer` (milestone 3) writes and burns it per short, with the fonts in `assets/fonts/`
+- [ ] presets, ASS with animations generated after approval, burned in by `producer` — presets, colors and `build_ass` with all the animations done, and FFmpeg burns the file in a test; Inter and Montserrat in `assets/fonts/` and `studio subtitle-preview` done; open until `producer` (milestone 3) writes and burns it per short
 - [ ] Motion titles in the short projects (`reference_title.fcpxml`), `<caption>` fallback
 **Done when:** the shorts have animated subtitles, and in FCP the same subtitles are editable.
 

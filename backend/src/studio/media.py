@@ -2,10 +2,12 @@
 
 import json
 import os
+import re
 import statistics
 import subprocess
 import wave
 from collections.abc import Callable
+from dataclasses import dataclass
 from fractions import Fraction
 from itertools import pairwise
 from pathlib import Path
@@ -45,6 +47,14 @@ CFR_CRF = 18
 CFR_PRESET = "veryfast"
 CFR_AUDIO_BITRATE = "256k"
 
+PREVIEW_CRF = 23
+PREVIEW_PRESET = "veryfast"
+PREVIEW_AUDIO_BITRATE = "96k"
+PREVIEW_BLACK_FPS = 30
+# libass, at the info level: "fontselect: (Montserrat, 700, 0) -> Montserrat-Bold, 0, ..." for a
+# font from fontsdir, or a path like /usr/share/fonts/... when it fell back to the system's.
+_FONTSELECT = re.compile(r"fontselect: \((?P<family>.+?), \d+, \d+\) -> (?P<chosen>[^,]+),")
+
 ERROR_TAIL = 300  # for a file's problem, the end of stderr says the most
 
 DEVICE_TAGS = (
@@ -55,6 +65,15 @@ DEVICE_TAGS = (
     "com.android.manufacturer",
     "make",
 )
+
+
+@dataclass(frozen=True)
+class FontChoice:
+    """Which font libass used for a requested family, and whether it came from fontsdir."""
+
+    family: str
+    chosen: str
+    from_fontsdir: bool
 
 
 class MediaError(RuntimeError):
@@ -237,6 +256,139 @@ def make_cfr_copy(
         _check_tool("ffmpeg")
         raise MediaError(f"ffmpeg a eșuat pe {source.name}: {errors.strip()[-ERROR_TAIL:]}")
     os.replace(tmp, destination)
+
+
+def require_libass() -> None:
+    """Burning subtitles in needs FFmpeg built with libass: without it, stop with FFmpeg's word."""
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True, check=False
+        )
+    except FileNotFoundError as exc:
+        raise MediaToolError(_MISSING_TOOL) from exc
+    if result.returncode != 0:
+        _check_tool("ffmpeg")
+        raise MediaToolError(f"ffmpeg -filters a eșuat: {result.stderr.strip()[-ERROR_TAIL:]}")
+    names = {line.split()[1] for line in result.stdout.splitlines() if len(line.split()) > 2}
+    if "subtitles" not in names:
+        raise MediaToolError(
+            "ffmpeg nu are libass (filtrul subtitles): vezi instalarea din README."
+        )
+
+
+def render_subtitle_preview(
+    *,
+    video: Path | None,
+    video_start: Fraction,
+    audio: Path,
+    audio_start: Fraction,
+    duration: Fraction,
+    subtitles: Path,
+    fonts_dir: Path,
+    width: int,
+    height: int,
+    destination: Path,
+) -> list[FontChoice]:
+    """An MP4 of `duration`: the video cropped to width×height (or black), the subtitles burned in.
+
+    Returns the fonts libass chose, so a silent fallback to a system font can be reported.
+    Written atomically.
+    """
+    if duration <= 0 or video_start < 0 or audio_start < 0:
+        raise ValueError(f"Bad preview interval: {video_start}, {audio_start}, {duration}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    tmp = destination.with_name(f"{destination.stem}.tmp{destination.suffix}")
+    seconds = _seconds(duration)
+    if video is None:
+        picture = ["-f", "lavfi", "-i", f"color=c=black:s={width}x{height}:r={PREVIEW_BLACK_FPS}"]
+    else:
+        picture = ["-ss", _seconds(video_start), "-t", seconds, "-i", str(video)]
+    frame = (
+        f"crop=w='min(iw,ih*{width}/{height})':h='min(ih,iw*{height}/{width})',"
+        f"scale={width}:{height},setsar=1,"
+        f"subtitles=filename={_filter_value(subtitles)}:fontsdir={_filter_value(fonts_dir)}"
+    )
+    command = [
+        "ffmpeg",
+        "-y",
+        "-hide_banner",
+        "-nostdin",
+        "-nostats",
+        "-v",
+        "info",  # the level at which libass says which font it chose
+        *picture,
+        "-ss",
+        _seconds(audio_start),
+        "-t",
+        seconds,
+        "-i",
+        str(audio),
+        "-filter_complex",
+        f"[0:v]{frame}[v]",
+        "-map",
+        "[v]",
+        "-map",
+        "1:a:0",
+        "-t",
+        seconds,
+        "-c:v",
+        "libx264",
+        "-crf",
+        str(PREVIEW_CRF),
+        "-preset",
+        PREVIEW_PRESET,
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        PREVIEW_AUDIO_BITRATE,
+        "-movflags",
+        "+faststart",
+        str(tmp),
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+    except FileNotFoundError as exc:
+        raise MediaToolError(_MISSING_TOOL) from exc
+    if result.returncode != 0:
+        tmp.unlink(missing_ok=True)
+        _check_tool("ffmpeg")
+        errors = "\n".join(
+            line for line in result.stderr.splitlines() if "fontselect" not in line
+        ).strip()
+        raise MediaError(f"ffmpeg a eșuat pe preview: {errors[-ERROR_TAIL:]}")
+    os.replace(tmp, destination)
+    return font_choices(result.stderr)
+
+
+def font_choices(log: str) -> list[FontChoice]:
+    """The fontselect lines of a libass log, once per family and chosen font, in order."""
+    choices: list[FontChoice] = []
+    for match in _FONTSELECT.finditer(log):
+        chosen = match["chosen"].strip()
+        # A font loaded from fontsdir is named by itself; a system one by its path. A system font
+        # is reported even when it is the same family: then assets/fonts isn't the one in use.
+        from_fontsdir = not Path(chosen).is_absolute()
+        choice = FontChoice(match["family"].strip(), chosen, from_fontsdir)
+        if choice not in choices:
+            choices.append(choice)
+    return choices
+
+
+def _seconds(value: Fraction) -> str:
+    return f"{float(value):.6f}"
+
+
+def _filter_value(path: Path) -> str:
+    """A path as an option value inside a filter graph: escaped once for the option (: ' \\),
+    then again for the graph (, ; [ ] ' \\)."""
+    value = str(path)
+    for char in ("\\", "'", ":"):
+        value = value.replace(char, f"\\{char}")
+    for char in ("\\", "'", ",", ";", "[", "]"):
+        value = value.replace(char, f"\\{char}")
+    return value
 
 
 def write_wav(path: Path, samples: np.ndarray, rate: int) -> None:

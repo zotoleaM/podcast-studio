@@ -10,7 +10,7 @@ podcast-studio/
 │   ├── episode.example.toml     # model for episodes/<ep>.toml
 │   └── analytics_template.csv
 ├── presets/subtitles/           # subtitle styles (*.toml)
-├── assets/fonts/                # free fonts for ASS (+ CREDITS.md)
+├── assets/fonts/                # free fonts for ASS, flat (libass); licenses/ + CREDITS.md
 ├── docs/
 ├── samples/                     # my footage (in .gitignore, read-only for Claude)
 ├── work/                        # intermediate output per job (in .gitignore)
@@ -31,6 +31,7 @@ podcast-studio/
 │   │   ├── llm.py               # Anthropic wrapper, JSON validated with pydantic
 │   │   ├── media.py             # ffprobe/ffmpeg helpers, frame decoding through a pipe
 │   │   ├── timeutil.py          # Fraction, snap_to_frame, "N/Ds" conversions
+│   │   ├── subtitle_preview.py  # `studio subtitle-preview`: a preset burned into a few seconds
 │   │   └── pipeline/
 │   │       ├── base.py          # the Step class
 │   │       ├── setup.py         # reception agent: inventory + classification (SETUP_DETECTION)
@@ -115,6 +116,7 @@ class Step(Protocol):
 | `shorts/short_XX.ass` | producer | styled subtitles per approved short |
 | `out/...` | editor, producer, copywriter, captioner, manager | see `docs/SPEC.md` |
 | `eval.json` | analyst | metrics against my final edit |
+| `previews/subtitles/` | `studio subtitle-preview` | `<preset>_<format>_<start>s.mp4` + its `.ass`; a tool's output, no step reads it |
 
 Shorts have two folders: final results in `out/shorts/`, intermediate files (previews, `.ass`) in `work/<job_id>/shorts/`.
 
