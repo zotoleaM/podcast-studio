@@ -218,11 +218,47 @@ def test_a_finished_job_says_so_and_lists_its_steps() -> None:
         event(2, "task_done", "Gata: setup"),
         event(3, "task_started", "Încep: ingest"),
         event(4, "task_done", "Gata: ingest"),
+        event(5, "task_started", "Încep: report"),  # the last step writes the report itself
     ]
     report = build(events)
     assert "Job terminat." in report
     assert "Pași reușiți: setup, ingest" in report
     assert "parțial" not in report
+
+
+def test_a_step_run_on_its_own_is_not_a_finished_job() -> None:
+    """Like ep02: after `studio step ingest` the report said "Job terminat"."""
+    events = [
+        event(0, "task_started", "Încep: ingest"),
+        event(1, "task_done", "Gata: ingest"),
+    ]
+    report = build(events)
+    assert "Job terminat" not in report
+    assert "pași rulați separat" in report
+
+
+def test_a_run_killed_halfway_is_partial_even_without_an_error() -> None:
+    events = [
+        event(0, "job_started", "Pornesc"),
+        event(1, "task_started", "Încep: transcribe"),
+        event(2, "task_done", "Gata: transcribe"),
+        event(3, "task_started", "Încep: diarize"),  # the laptop went to sleep here
+    ]
+    report = build(events)
+    assert "Job terminat" not in report
+    assert "nu a ajuns la capăt" in report
+    assert "Pași reușiți: transcribe" in report
+
+
+def test_a_step_rerun_after_a_finished_job_keeps_it_finished() -> None:
+    events = [
+        event(0, "job_started", "Pornesc"),
+        event(1, "task_started", "Încep: report"),
+        event(2, "task_done", "Gata: report"),
+        event(3, "task_started", "Încep: captions"),
+        event(4, "task_done", "Gata: captions"),
+    ]
+    assert "Job terminat." in build(events)
 
 
 def test_a_stopped_job_says_where() -> None:
@@ -245,6 +281,7 @@ def test_an_error_fixed_by_a_rerun_disappears() -> None:
         event(2, "job_started", "Pornesc"),
         event(3, "task_started", "Încep: ingest"),
         event(4, "task_done", "Gata: ingest"),
+        event(5, "task_started", "Încep: report"),
     ]
     report = build(events)
     assert "parțial" not in report

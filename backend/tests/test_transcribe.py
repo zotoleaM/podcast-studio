@@ -190,7 +190,7 @@ def test_the_step_writes_the_transcript_with_the_model_name(make_ctx) -> None:  
 def test_the_glossary_is_the_hint_for_the_model(make_ctx) -> None:  # type: ignore[no-untyped-def]
     fake = FakeTranscriber(RESULT)
     run(make_ctx(glossary=["Zomed", "LSAC"]), fake)
-    assert fake.calls[0]["prompt"] == "Zomed, LSAC"
+    assert fake.calls[0]["prompt"] == "Nume și termeni: Zomed, LSAC."
 
 
 def test_the_same_sound_is_not_transcribed_twice(make_ctx) -> None:  # type: ignore[no-untyped-def]
@@ -301,3 +301,23 @@ def test_a_new_episode_language_transcribes_again(make_ctx) -> None:  # type: ig
     run(make_ctx(), fake, force=False)
     run(make_ctx(language="en"), fake, force=False)  # the files are up to date, the language isn't
     assert [call["language"] for call in fake.calls] == ["ro", "en"]
+
+
+def test_the_glossary_hint_is_a_sentence_in_the_episode_language(make_ctx) -> None:  # type: ignore[no-untyped-def]
+    """Whisper copies the hint's style: a bare list of names made ep03 lose its punctuation."""
+    fake = FakeTranscriber(RESULT)
+    run(make_ctx(glossary=["Oskan Baikal", "  "], language="en"), fake)
+    assert fake.calls[0]["prompt"] == "Names and terms: Oskan Baikal."
+
+
+def test_a_new_form_of_the_hint_transcribes_again(make_ctx, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from studio.pipeline import transcribe
+
+    fake = FakeTranscriber(RESULT)
+    run(make_ctx(glossary=["Zomed"]), fake, force=False)
+    monkeypatch.setitem(transcribe.GLOSSARY_LABELS, "ro", "Glosar")
+    run(make_ctx(glossary=["Zomed"]), fake, force=False)
+    assert [call["prompt"] for call in fake.calls] == [
+        "Nume și termeni: Zomed.",
+        "Glosar: Zomed.",
+    ]

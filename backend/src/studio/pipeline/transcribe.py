@@ -26,6 +26,8 @@ MILLISECONDS = 1000
 # Above this share of words placed by interpolation, the word times are worth a warning.
 INTERPOLATED_WARNING_RATIO = 0.05
 NO_MODELS_ENV = "STUDIO_NO_MODELS"
+GLOSSARY_LABELS = {"ro": "Nume și termeni", "en": "Names and terms"}
+DEFAULT_GLOSSARY_LABEL = "Glossary"
 
 Progress = Callable[[float], None]
 AUTO: Literal["auto"] = "auto"
@@ -47,6 +49,19 @@ def load_transcriber(ctx: JobContext) -> tuple[Transcriber | None, str | None]:
     if reason is not None:
         return None, reason
     return whisperx_backend.WhisperXTranscriber(ctx.config), None
+
+
+def glossary_prompt(ctx: JobContext) -> str | None:
+    """The glossary as Whisper's hint: a written sentence, because Whisper copies its style.
+
+    A bare "Oskan Baikal" made ep03 come out almost without punctuation or capitals (1 % of the
+    words ended in a mark, against 14-17 % in the episodes without a glossary).
+    """
+    terms = [term.strip() for term in ctx.episode.glossary if term.strip()]
+    if not terms:
+        return None
+    label = GLOSSARY_LABELS.get(spoken_language(ctx), DEFAULT_GLOSSARY_LABEL)
+    return f"{label}: {', '.join(terms)}."
 
 
 def spoken_language(ctx: JobContext) -> str:
@@ -141,7 +156,7 @@ class TranscribeStep(Step):
         """What else decides the result: a model installed later or a new glossary means rerun."""
         transcriber, reason = self._load(ctx)
         backend = transcriber.name if transcriber is not None else f"none: {reason}"
-        return "\n".join([backend, spoken_language(ctx), *ctx.episode.glossary])
+        return "\n".join([backend, spoken_language(ctx), glossary_prompt(ctx) or ""])
 
     def run(self, ctx: JobContext) -> None:
         _Transcribe(ctx, self.agent, *self._load(ctx)).run()
@@ -198,8 +213,7 @@ class _Transcribe:
             )
 
     def _raw(self, audio: Path, transcriber: Transcriber) -> Mapping[str, Any]:
-        glossary = self.ctx.episode.glossary
-        prompt = ", ".join(glossary) if glossary else None
+        prompt = glossary_prompt(self.ctx)
         key = cache_key(audio, transcriber.name, self.language, prompt or "")
         cached = self.ctx.work_dir / "cache" / "transcribe" / f"{key}.json"
         if cached.exists():

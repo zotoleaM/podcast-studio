@@ -30,6 +30,7 @@ from studio.timeutil import format_span
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
 NOT_DETECTED = "nedetectat"
+REPORT_STEP = "report"
 ANSWERED_BY_TEXT = {"yes": "--yes", "config": "setare din studio.toml"}
 STRATEGY_TEXT = {
     "mics": "din microfoane",
@@ -106,7 +107,7 @@ def write_report(ctx: JobContext) -> None:
 
 class ReportStep(Step):
     def __init__(self, requires: list[str]) -> None:
-        self.name = "report"
+        self.name = REPORT_STEP
         self.agent: AgentId = "manager"
         self.requires = requires
         self.produces = ["out/report.md"]
@@ -143,7 +144,7 @@ def _status_lines(events: Sequence[Event], runs: dict[str, list[Event]]) -> list
     done = ", ".join(finished) or "niciunul"
     stopped = _stopping_error(events)
     if stopped is None:
-        return ["## Stare", "Job terminat.", f"- Pași reușiți: {done}"]
+        return ["## Stare", _completion(events), f"- Pași reușiți: {done}"]
     return [
         "## Stare",
         "**Raport parțial: jobul s-a oprit.**",
@@ -151,6 +152,21 @@ def _status_lines(events: Sequence[Event], runs: dict[str, list[Event]]) -> list
         f"- Oprit la: {stopped.message}",
         "- Detalii: `error.log`",
     ]
+
+
+def _completion(events: Sequence[Event]) -> str:
+    """Whether the whole pipeline really ran to its end, when nothing stopped it with an error.
+
+    A step run on its own (`studio step`) ends with a success too, but that isn't a finished job;
+    and a run killed halfway (a closed terminal, a laptop gone to sleep) leaves no error at all.
+    """
+    started = [index for index, event in enumerate(events) if event.type == "job_started"]
+    if not started:
+        return "Doar pași rulați separat: jobul complet n-a rulat încă."
+    after = events[started[-1] :]
+    if any(event.message == f"{STEP_STARTED_PREFIX}{REPORT_STEP}" for event in after):
+        return "Job terminat."
+    return "**Raport parțial: ultima rulare completă nu a ajuns la capăt** (oprită sau întreruptă)."
 
 
 def _stopping_error(events: Sequence[Event]) -> Event | None:
