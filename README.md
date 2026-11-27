@@ -9,6 +9,8 @@ From raw footage it produces:
 
 and shows the whole process as a 3D isometric office where each agent works at its own desk. It also measures itself against my final edits and tunes its rules to my style.
 
+Podcasts are the core. The planned extensions take the same pipeline to concerts, festivals, live sessions and DJ sets, to artists and their social media teams, and to sponsor reports, and wrap it in a local app anyone can install — see [SPEC](docs/SPEC.md) and the order of work in [ROADMAP](docs/ROADMAP.md).
+
 > Status: in development — see [docs/ROADMAP.md](docs/ROADMAP.md). Setup detection and sync (milestone 1) work on the synthetic test matrix and still have to be checked on a real episode. Milestone 2 has started: speaker detection from microphones, transcription with WhisperX and the cuts exist; diarization of a shared sound waits for a Hugging Face token, and the FCPXML doesn't exist yet. The later steps are placeholders, so no real editing happens yet.
 
 ## What works today
@@ -75,4 +77,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on Ubuntu with `uv` and Python 
 - `media`, only on a push to `main` or when started by hand (`workflow_dispatch`): `pytest -m media`, with FFmpeg from apt.
 
 ## Docs
-[SPEC](docs/SPEC.md) · [SETUP_DETECTION](docs/SETUP_DETECTION.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [EVENTS](docs/EVENTS.md) · [EDIT_RULES](docs/EDIT_RULES.md) · [FCPXML](docs/FCPXML.md) · [VISION](docs/VISION.md) · [SUBTITLES](docs/SUBTITLES.md) · [OFFICE_3D](docs/OFFICE_3D.md) · [EVALUATION](docs/EVALUATION.md)
+Core: [SPEC](docs/SPEC.md) · [SETUP_DETECTION](docs/SETUP_DETECTION.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [EVENTS](docs/EVENTS.md) · [EDIT_RULES](docs/EDIT_RULES.md) · [FCPXML](docs/FCPXML.md) · [VISION](docs/VISION.md) · [SUBTITLES](docs/SUBTITLES.md) · [OFFICE_3D](docs/OFFICE_3D.md) · [EVALUATION](docs/EVALUATION.md) · [PERFORMANCE](docs/PERFORMANCE.md) · [ROADMAP](docs/ROADMAP.md)
+
+Planned extensions: [MUSIC_LIVE](docs/MUSIC_LIVE.md) · [ARTIST_PRESETS](docs/ARTIST_PRESETS.md) · [PLATFORM_EXPORT](docs/PLATFORM_EXPORT.md) · [CALENDAR](docs/CALENDAR.md) · [SPONSOR_REPORT](docs/SPONSOR_REPORT.md) · [IMPORT](docs/IMPORT.md)
+
+Not planned yet: [FUTURE_IDEAS](docs/FUTURE_IDEAS.md)

@@ -89,6 +89,22 @@ In the generator:
 - `text-style-def` with unique ids in the whole document; reuse a single style per preset where possible.
 - The template must exist on my Mac; if it is missing, FCP shows the title as "missing". Fallback: `subtitles.fcp_mode = "captions"` → instead of titles, it generates simple `<caption>`s (iTT/SRT role), without animations.
 
+## Translated subtitles (planned)
+Status: **planned**, after this milestone (subtitles). Order: `docs/ROADMAP.md` ("Order of work").
+
+- **The problem**: an episode or a concert in Romanian reaches a wider audience with English subtitles (and other languages for artists who tour); translating by hand and re-timing is slow.
+- **What it receives**: `captions.json` (the cards already made, with their times), the target languages (`subtitles.translate_to = ["en"]` in `studio.toml`, overridden by the episode or the artist preset, `docs/ARTIST_PRESETS.md`), the glossary (terms that are not translated: names, brands).
+- **What it does**:
+  1. Sends the cards in order, numbered, with some context before/after, to the LLM (`llm.py`), which returns **one translated text per card** (`{index, text}`).
+  2. **The times and the split into cards never change**: the number of cards stays the same; an answer with a missing, extra or repeated index is refused (and retried once, as in `llm.py`).
+  3. Each translated card is split into lines with the same `max_chars_per_line` / `max_lines` rules as the original; a translation that doesn't fit gets a `warning` (the card stays, on more lines or with a smaller font, never cut).
+  4. Glossary terms are kept as they are (checked in code after the answer).
+  5. The words of a translated card have no own times: the animations that need word times (`karaoke`, `word-by-word`) fall back to `fade` for a translated language, with a `warning`.
+- **What it produces**: `captions.<lang>.json` and `out/captions.<lang>.srt` per language; in the preset / export, the language or languages of the burned-in subtitles (one language burned in per clip; the others as `.srt` next to it, and as `<caption>` in the FCPXML per language).
+- **How**: pure functions for the checks (number of cards, glossary terms, line split); the LLM only for the text.
+- **Limits**: a translation can be longer than the original (German, French) and not fit the same card; jokes and wordplay translate poorly; the LLM sees text only.
+- **To decide**: whether the user reviews the translations in an approval card before rendering; the default languages.
+
 ## Tests
 - diacritics normalization
 - color conversions

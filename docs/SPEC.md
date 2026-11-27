@@ -1,8 +1,40 @@
 # SPEC — Podcast Studio
 
 ## The problem
-I edit podcasts in Romanian in Final Cut Pro. Most of the time goes to syncing cameras, manually switching the camera according to who is speaking, looking for moments for shorts, and subtitling. I want a personal tool (not for sale) that makes the first version automatically, and I only adjust it in FCP.
+I edit podcasts in Romanian in Final Cut Pro. Most of the time goes to syncing cameras, manually switching the camera according to who is speaking, looking for moments for shorts, and subtitling. I want a tool that makes the first version automatically, and I only adjust it in FCP. It started as a personal tool; the direction is a local app that anyone can install (see "Direction" below).
 Inspiration: SOLD CUT (for DaVinci Resolve). Differences: native Final Cut, optimized Romanian, any filming setup, learns from my edits.
+
+## Who it is for
+The name stays **Podcast Studio**, and podcasts are the core. Beyond podcasts, the same pipeline (sync, multicam, cuts, shorts, subtitles, texts) serves:
+- **concerts, festivals, live sessions and DJ sets** — cut on the beat, clips per song, a recap after the show (`docs/MUSIC_LIVE.md`);
+- **artists and their social media teams** — a brand kit per artist (`docs/ARTIST_PRESETS.md`), an export per platform (`docs/PLATFORM_EXPORT.md`), a posting calendar (`docs/CALENDAR.md`);
+- **sponsors** — a report of mentions and logo appearances (`docs/SPONSOR_REPORT.md`).
+
+Target users: **creators**, **production studios**, **record labels**.
+
+## Direction: a local app for anyone
+The CLI stays the main product and everything keeps working without the app. On top of it, the direction is a **local app** that someone who doesn't know the terminal can install and use: everything runs on their computer, the footage never leaves it (only text goes to the LLM).
+Screens, in the order of the work:
+1. **Episod nou** ("New episode") — name, type (podcast / music-live), language, artist preset (`docs/ARTIST_PRESETS.md`).
+2. **Import** — choose the footage (folder, camera card, link, recording-service export, `docs/IMPORT.md`), see what was detected (cameras, audio, speakers, mode), name the speakers and their cameras; writes `episodes/<ep>.toml`, the same file `studio init` writes.
+3. **Procesare** ("Processing") — the steps running, their progress, warnings as they appear (the 3D office is one view of this screen, `docs/OFFICE_3D.md`).
+4. **Aprobări** ("Approvals") — the same cards as the office: setup, mapping, shorts (with previews), texts.
+5. **Rezultate** ("Results") — the FCPXML to open in Final Cut, the clips, the texts, `report.md`, the folder in Finder.
+
+The app talks only to the local server (`docs/ARCHITECTURE.md`, "Server"); it adds no logic of its own to the pipeline. It is delivered as an **installable package** (its own milestone in `docs/ROADMAP.md`): one download, the tools it needs (FFmpeg with libass) and a first-run check, the models downloaded on first use with progress.
+
+## `studio init` — the import assistant in the terminal
+The terminal version of the Import screen, for an episode folder:
+```bash
+uv run studio init ../samples/ep04 [--ep ep04] [--yes]
+```
+1. Runs the inventory and setup detection on the folder (the same code as the `setup` step, nothing written in `work/`), and shows what it found: the sources (split files grouped), cameras, audio, the provisional mode.
+2. Asks, one question at a time, with the detected value as the default: the title, the language, the speakers (id, name), which camera shows whom and which is the wide, a separate microphone per speaker, the reference audio, the glossary, the subtitle preset (and, when they exist, the artist preset and the mode).
+3. Writes `episodes/<ep>.toml` (`<ep>` = the folder name unless `--ep`), validated with the same pydantic model the pipeline reads; only what differs from the automatic detection, with comments, like `config/episode.example.toml`.
+4. If the file already exists: shows the difference and asks before overwriting.
+5. Prints the next command (`uv run studio run <folder> --job <ep>`). It never starts the job by itself.
+- `--yes`: no questions, writes the detected values (names left as `Vorbitor 1`, `Vorbitor 2`), with a note of what is still to be filled in.
+- Without a terminal and without `--yes`: stops with a clear message, as the approvals do.
 
 ## Input: any setup
 An episode folder, e.g. `samples/ep01/`, with any combination of:
@@ -54,15 +86,14 @@ reception → transcriber → diarizer → vision → captioner → editor(main)
 
 ## Non-functional requirements
 - Everything local (on the Ubuntu ThinkPad or on the Mac), no cloud, except for the LLM calls (which receive only text).
-- A 60 min episode must be processed in a reasonable time on CPU; the heavy steps are cached and can be run separately.
+- A 60 min episode must be processed in a reasonable time on CPU; the heavy steps are cached and can be run separately. The efficiency rules and targets: `docs/PERFORMANCE.md`.
 - Each step can be rerun individually; steps already finished are skipped.
 - When something can't be done, the pipeline continues with what it can and says clearly what was missing — it doesn't stop and doesn't guess silently.
 - LLM cost per episode: small (cents).
 
 ## Later (not now)
-- Watch folder: I copy the footage into a folder and the job starts on its own (possibly on the Ubuntu ThinkPad as a server).
+The planned extensions after the core have their own documents and milestones (`docs/ROADMAP.md`, "Order of work"): music and live (`MUSIC_LIVE.md`, which also has the watch folder), artist presets, platform export, translated subtitles (`SUBTITLES.md`), hook options in the approval card, the posting calendar, the sponsor report, import (`IMPORT.md`). Ideas not planned at all: `docs/FUTURE_IDEAS.md`. Smaller ideas still without a milestone:
 - Show notes from the transcript: description, quotes, LinkedIn post.
-- Subtitles translated into English.
 - Per-agent costs and times shown in the office.
 - Semantic search with embeddings in the archive.
 - Research/trends agent.

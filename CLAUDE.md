@@ -16,8 +16,10 @@ On top of the pipeline: an **isometric 3D office** (React Three Fiber) in which 
 - `docs/SETUP_DETECTION.md` — any setup + the limits (read it before any step that depends on cameras/audio)
 - `docs/ARCHITECTURE.md`, `docs/EVENTS.md` (+ `event.schema.json`)
 - `docs/EDIT_RULES.md`, `docs/FCPXML.md`, `docs/VISION.md`, `docs/SUBTITLES.md`
-- `docs/OFFICE_3D.md`, `docs/EVALUATION.md`
-- Work order: `docs/ROADMAP.md`
+- `docs/OFFICE_3D.md`, `docs/EVALUATION.md`, `docs/PERFORMANCE.md` (efficiency rules for every step)
+- Planned extensions: `docs/MUSIC_LIVE.md`, `docs/ARTIST_PRESETS.md`, `docs/PLATFORM_EXPORT.md`, `docs/CALENDAR.md`, `docs/SPONSOR_REPORT.md`, `docs/IMPORT.md`
+- Not planned yet: `docs/FUTURE_IDEAS.md`
+- Work order: `docs/ROADMAP.md` ("Order of work")
 
 ## Principles (mandatory)
 - **Don't assume the setup.** Everything adapts to `setup.json` and `capabilities`. When something can't be done: continue with what can be done, emit a `warning`, write it in `report.md`. Don't guess silently and don't stop unnecessarily.

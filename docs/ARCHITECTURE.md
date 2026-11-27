@@ -17,7 +17,7 @@ podcast-studio/
 ├── backend/
 │   ├── pyproject.toml
 │   ├── src/studio/
-│   │   ├── cli.py               # typer: run / step / status / replay / approve / evaluate / tune / analytics / search
+│   │   ├── cli.py               # typer: init / run / step / status / replay / approve / evaluate / tune / analytics / search
 │   │   ├── config.py            # studio.toml + episodes/<ep>.toml + answers.json
 │   │   ├── models.py            # pydantic models for all JSONs
 │   │   ├── presets.py           # subtitle presets: loading, choice, colors for ASS and FCP

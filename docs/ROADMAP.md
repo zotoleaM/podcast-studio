@@ -4,6 +4,39 @@ We work strictly in order. Each milestone ends with: green tests, updated README
 Start a milestone in Claude Code with `/milestone <number>`.
 **First usable version = milestones 0–3.** The rest is added on top, without breaking what works.
 **`report.md` grows with every milestone:** it starts minimal at milestone 0 (warnings and automatic decisions), and each later milestone adds what it now knows (setup mode, % confidence, coverage gaps, recommendations).
+**Efficiency rules** for every step: `docs/PERFORMANCE.md`. **Ideas not planned at all**: `docs/FUTURE_IDEAS.md`.
+
+## Order of work
+Milestone numbers stay stable (branches and `/milestone <n>` use them); the order of work is this list. The podcast core up to shorts (0–3) comes first and is unchanged; milestones 11–24 are the extensions, placed after their dependencies.
+
+| # | Milestone | Needs |
+|---|---|---|
+| 0–3 | Skeleton, setup + sync, who speaks + main FCPXML, shorts | — |
+| 11 | Hook options in the approval card | 3 |
+| 4 | Editing extras | 2 |
+| 5 | Subtitles + presets | 2 (3 for the burn-in) |
+| 12 | `studio init` | 1 |
+| 13 | Translated subtitles | 5, `llm.py` |
+| 14 | Platform export v1 | 3, 5 |
+| 15 | Artist presets v1 | 5 (14 for the safe zones) |
+| 16 | Sponsor report: mentions | 3 |
+| 6 | Vision | 2 |
+| 17 | Sponsor report: logo in frame | 6, 16 |
+| 7 | Server + approvals + replay | 3 |
+| 8 | The 3D office | 7 (merge with `app-ui`) |
+| 18 | Local app: the five screens | 7, 12 |
+| 19 | Import from cards, links, services | 18 (12 in the terminal) |
+| 20 | Posting calendar | 3 (copywriter), 14 |
+| 9 | Analysis | 4 |
+| 10 | Portfolio | 9 |
+| 21 | Installable package | 18 |
+| 22 | Footage from the team's phones | 1 (sync), 7 (upload page) |
+| 23 | Music and live mode | 2, 3 (6 for the best angle) |
+| 24 | Fast recap after a show | 23 |
+
+- 22 needs only sync and the server, so it can move earlier if a live show needs it before music mode.
+- 20 gets learned hours only after 9; before that it uses default hours.
+- **Merge with `app-ui`**: `office/` and the app screens are on the `app-ui` branch (not on origin yet when this was written). Its `office/DOCS_NOTES_FOR_MAC.md` (11 agents → 8 characters, desks in the order of the flow) is to be applied to `docs/SPEC.md` and `docs/OFFICE_3D.md` at the merge, together with the "Planned" section of `OFFICE_3D.md`.
 
 ## Milestone 0 — Skeleton (½–1 day)
 - [x] `backend/` with `uv`, the `studio` package, CLI `studio --help`
@@ -98,3 +131,97 @@ Specification: `docs/EVALUATION.md`.
 - [ ] benchmark against a commercial clip tool (`docs/EVALUATION.md` §5)
 - [ ] GitHub Actions: pytest (without `slow`) + ruff + frontend build
 - [ ] 60 s demo video
+
+## Milestone 11 — Hook options in the approval card (1 day)
+- [ ] `clipper` proposes 2–3 hooks and 2 start points per clip (both on sentence boundaries)
+- [ ] the shorts card (terminal and office) lets me choose the hook and the start; the choice goes to `approvals.json` and the copywriter
+- [ ] no automatic testing of the variants (A/B testing: `docs/FUTURE_IDEAS.md`)
+**Done when:** on a real episode I choose a hook and a start per clip, and the rendered clip and its texts use them.
+
+## Milestone 12 — `studio init` (1–2 days)
+Specification: `docs/SPEC.md` ("`studio init`").
+- [ ] `studio init <folder>`: inventory + detection without writing `work/`, questions with the detected defaults, `episodes/<ep>.toml` validated and commented
+- [ ] an existing file: the difference and a question before overwriting; `--yes`; no terminal → a clear stop
+- [ ] tests on the fixture matrix: the written file is read back by the pipeline into the same setup
+**Done when:** on a new episode folder, `studio init` then `studio run` needs no other question.
+
+## Milestone 13 — Translated subtitles (1–2 days)
+Specification: `docs/SUBTITLES.md` ("Translated subtitles").
+- [ ] translation per card through `llm.py`, same cards and times, glossary terms kept
+- [ ] `captions.<lang>.json`, `out/captions.<lang>.srt`; the language of the burned-in subtitles in the preset/export
+**Done when:** an episode has a correct English `.srt` with the same cards as the Romanian one.
+
+## Milestone 14 — Platform export v1 (3–4 days)
+Specification: `docs/PLATFORM_EXPORT.md`.
+- [ ] profiles for TikTok, Instagram Reels, YouTube Shorts from the official documentation, with `verified_on`
+- [ ] layout in the safe zone (subtitles, logo, crop), the check before export
+- [ ] package per platform: video, cover with the hook, description with hashtags
+- [ ] FCPXML: the safe-zone guide layer, disabled, after a reference file
+**Done when:** an approved short comes out ready to upload for each of the three platforms, with nothing under their UI.
+
+## Milestone 15 — Artist presets v1 (2–3 days)
+Specification: `docs/ARTIST_PRESETS.md`.
+- [ ] the preset file + model; chosen at Import / in the episode file
+- [ ] colors + font in the subtitles, the logo, the tone and fixed hashtags in the copywriter
+- [ ] the semi-automatic palette from the logo (confirmed by me)
+**Done when:** two artists' clips from the same footage look and read differently, with no manual work.
+
+## Milestone 16 — Sponsor report: mentions (1–2 days)
+Specification: `docs/SPONSOR_REPORT.md` (part 1).
+- [ ] sponsors and keywords per episode/artist; fuzzy mentions in the transcript; mapped to the edit and the clips
+- [ ] `out/sponsors/<sponsor>.md` + `.json`; markers in the FCPXML; optional sponsor clips as candidates
+**Done when:** the report matches the mentions I count by hand on an episode.
+
+## Milestone 17 — Sponsor report: logo in frame (2–3 days)
+Specification: `docs/SPONSOR_REPORT.md` (part 2). Needs milestone 6.
+- [ ] logo detection from the user's image (OpenCV), intervals per camera, mapped to the edit
+- [ ] the duration on screen and the thumbnails in the report
+**Done when:** on footage with a visible banner, the time on screen is within a few seconds of my count.
+
+## Milestone 18 — Local app: the five screens (1–2 wks)
+Specification: `docs/SPEC.md` ("Direction: a local app for anyone"). Starts from what `app-ui` has.
+- [ ] Episod nou → Import → Procesare → Aprobări → Rezultate, over the local server
+- [ ] Import writes `episodes/<ep>.toml` with the same code as `studio init`
+- [ ] the office as a view of the Processing screen
+**Done when:** someone who doesn't use the terminal goes from a folder to the FCPXML and the clips only in the app.
+
+## Milestone 19 — Import from cards, links, services (3–5 days)
+Specification: `docs/IMPORT.md`.
+- [ ] camera cards: recognition, grouping, copy of what is needed with a check
+- [ ] cloud links (Google Drive, Dropbox, WeTransfer) for files shared with me
+- [ ] exports of Riverside, Zoom, StreamYard mapped to the microphones mode
+- [ ] the guided step for one's own videos from YouTube Studio (no downloading from platforms)
+**Done when:** each source ends in a ready episode folder and a proposed `episodes/<ep>.toml`.
+
+## Milestone 20 — Posting calendar (2–3 days)
+Specification: `docs/CALENDAR.md`.
+- [ ] the deterministic planner (teaser, strongest at launch, no consecutive topics, rhythm)
+- [ ] descriptions per platform (LLM), the calendar screen, `.ics`, CSV for Meta Business Suite / Buffer / Later
+- [ ] never posts
+**Done when:** the clips of a job become a plan I can import into my calendar and a scheduler without editing it.
+
+## Milestone 21 — Installable package (1 wk)
+- [ ] one download for the Mac (then Linux): the app, the backend, FFmpeg with libass
+- [ ] first-run check (tools, disk space, the LLM key), models downloaded on first use with progress
+- [ ] to decide here: the shell (a native wrapper vs. the browser on localhost), bundling FFmpeg (license of the build), signing/notarization on macOS
+**Done when:** a fresh Mac without developer tools installs it and processes an episode.
+
+## Milestone 22 — Footage from the team's phones (3–4 days)
+Specification: `docs/MUSIC_LIVE.md` §3.
+- [ ] upload by QR on the local network, with a code per session
+- [ ] sync of many short clips with gaps (search window from the creation time, confidence per clip)
+- [ ] quality score per frame; best angle per moment
+**Done when:** 20+ phone clips from a show are synced and used where they are the best angle, and the rest are reported.
+
+## Milestone 23 — Music and live mode (2–3 wks)
+Specification: `docs/MUSIC_LIVE.md` §1.
+- [ ] moment classification (tagger chosen and approved as a new extra), songs, setlist
+- [ ] tempo, beats, structure per song; audience reaction
+- [ ] cut plan on the beat; clips per song; recap of 1–2 min; markers per song and reaction
+**Done when:** a concert produces a project cut on the beat, a recap and a vertical clip per song, postable after small adjustments.
+
+## Milestone 24 — Fast recap after a show (1 wk)
+Specification: `docs/MUSIC_LIVE.md` §2.
+- [ ] watch folder, incremental analysis, previews during the show
+- [ ] final render only for approved clips
+**Done when:** the first approved clips are out a few minutes after the last file arrives.
