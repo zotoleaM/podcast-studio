@@ -74,7 +74,7 @@ From this milestone, everything related to Final Cut moves to the Mac.
 - [ ] `llm.py`: JSON validated with pydantic, 1 retry, model from config — done and tested with a fake client (structured outputs, server-side fallbacks, no sampling parameters, short Romanian errors, token usage); open until one real call has run with `ANTHROPIC_API_KEY`
 - [ ] `clipper`: windows from the transcript → candidates → top N (20–60 s, sentence boundaries), plus marked punchlines
 - [ ] shorts approval in the terminal (`studio approve <job>`) with start/end adjustment; `--yes` approves top N
-- [ ] `producer`: formats from `[formats] shorts` (9:16, 4:5, 1:1), static crop from `episode.toml`/center, loudness
+- [ ] `producer` (`docs/PRODUCER.md`): formats from `[formats] shorts` (9:16, 4:5, 1:1), static crop from `episode.toml`/center, loudness
 - [ ] short projects in FCPXML (`reference_vertical.fcpxml`)
 - [ ] `copywriter`: title, description, hooks, hashtags per short; `youtube.md` with 10 titles + score (LLM rubric + checks in code: length ≤ 60 characters, no false clickbait)
 **Done when:** an episode produces 3–8 postable clips after small adjustments, each with a project in FCP.

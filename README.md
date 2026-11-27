@@ -77,7 +77,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on Ubuntu with `uv` and Python 
 - `media`, only on a push to `main` or when started by hand (`workflow_dispatch`): `pytest -m media`, with FFmpeg from apt.
 
 ## Docs
-Core: [SPEC](docs/SPEC.md) · [SETUP_DETECTION](docs/SETUP_DETECTION.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [EVENTS](docs/EVENTS.md) · [EDIT_RULES](docs/EDIT_RULES.md) · [FCPXML](docs/FCPXML.md) · [VISION](docs/VISION.md) · [SUBTITLES](docs/SUBTITLES.md) · [OFFICE_3D](docs/OFFICE_3D.md) · [EVALUATION](docs/EVALUATION.md) · [PERFORMANCE](docs/PERFORMANCE.md) · [ROADMAP](docs/ROADMAP.md)
+Core: [SPEC](docs/SPEC.md) · [SETUP_DETECTION](docs/SETUP_DETECTION.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [EVENTS](docs/EVENTS.md) · [EDIT_RULES](docs/EDIT_RULES.md) · [FCPXML](docs/FCPXML.md) · [VISION](docs/VISION.md) · [SUBTITLES](docs/SUBTITLES.md) · [PRODUCER](docs/PRODUCER.md) · [OFFICE_3D](docs/OFFICE_3D.md) · [EVALUATION](docs/EVALUATION.md) · [PERFORMANCE](docs/PERFORMANCE.md) · [ROADMAP](docs/ROADMAP.md)
 
 Planned extensions: [MUSIC_LIVE](docs/MUSIC_LIVE.md) · [ARTIST_PRESETS](docs/ARTIST_PRESETS.md) · [PLATFORM_EXPORT](docs/PLATFORM_EXPORT.md) · [CALENDAR](docs/CALENDAR.md) · [SPONSOR_REPORT](docs/SPONSOR_REPORT.md) · [IMPORT](docs/IMPORT.md)
 

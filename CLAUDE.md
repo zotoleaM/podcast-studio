@@ -15,7 +15,7 @@ On top of the pipeline: an **isometric 3D office** (React Three Fiber) in which 
 - `docs/SPEC.md` — what it does, the agents, the flow
 - `docs/SETUP_DETECTION.md` — any setup + the limits (read it before any step that depends on cameras/audio)
 - `docs/ARCHITECTURE.md`, `docs/EVENTS.md` (+ `event.schema.json`)
-- `docs/EDIT_RULES.md`, `docs/FCPXML.md`, `docs/VISION.md`, `docs/SUBTITLES.md`
+- `docs/EDIT_RULES.md`, `docs/FCPXML.md`, `docs/VISION.md`, `docs/SUBTITLES.md`, `docs/PRODUCER.md`
 - `docs/OFFICE_3D.md`, `docs/EVALUATION.md`, `docs/PERFORMANCE.md` (efficiency rules for every step)
 - Planned extensions: `docs/MUSIC_LIVE.md`, `docs/ARTIST_PRESETS.md`, `docs/PLATFORM_EXPORT.md`, `docs/CALENDAR.md`, `docs/SPONSOR_REPORT.md`, `docs/IMPORT.md`
 - Not planned yet: `docs/FUTURE_IDEAS.md`
