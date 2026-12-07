@@ -80,7 +80,7 @@ The same principle applies to `SINGLE`, which also depends on the number of spea
 ## 5. Questions and confirmations
 When something is ambiguous, the pipeline doesn't guess:
 - it emits `approval_requested` with type `setup` or `mapping` and the possible options;
-- in the office: Ana/Cristi come to your desk with a card („Am găsit 3 camere, 2 microfoane. Camera 2 îl arată pe Mihai?” ("I found 3 cameras, 2 microphones. Does camera 2 show Mihai?"));
+- in the office: Ana/Radu come to your desk with a card („Am găsit 3 camere, 2 microfoane. Camera 2 îl arată pe Mihai?” ("I found 3 cameras, 2 microphones. Does camera 2 show Mihai?"));
 - without the office: a question in the terminal (`studio` CLI); with `--yes`: the highest-confidence option is chosen and noted in the report.
 The answers are saved in `work/<job>/answers.json` and can be copied into `episode.toml` for next time.
 

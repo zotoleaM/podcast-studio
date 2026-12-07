@@ -4,9 +4,9 @@ The local app for Podcast Studio: the five screens of the flow and the isometric
 from `docs/OFFICE_3D.md`. For now it runs **without the backend**: events come from
 `public/demo-events.jsonl` and every other piece of data is mocked.
 
-![The office, quality Frumos](docs/images/office-full.png)
+![The office, quality Frumos](../docs/images/office-full.png)
 
-![Ioana at work on the subtitles](docs/images/office-desk-working.png)
+![Ioana at work on the subtitles](../docs/images/office-desk-working.png)
 
 ## Run
 
@@ -43,14 +43,14 @@ Versions are pinned exactly in `package.json`. Post-processing on "high" only:
 `@react-three/postprocessing` + `postprocessing`. Dev only: `playwright` (screenshots), `vitest`, `ajv` + `ajv-formats`
 (validation of the demo events against `docs/event.schema.json`), `tsx` (runs the demo generator).
 
-## Scope of this branch (`app-ui`)
+## Scope
 
-- Only `office/` changes. `backend/`, `docs/`, `config/` and `CLAUDE.md` are not touched, because
-  the backend work on the Mac (`m5-captions`) is not on GitHub yet.
-- `docs/` is read-only from here. The schema test reads `../docs/event.schema.json` directly
-  instead of keeping a copy.
-- Notes and decisions about the app go in this file, not in `docs/`. What `docs/` should say
-  after the merge is listed in `DOCS_NOTES_FOR_MAC.md`.
+- `office/` is the app only; it adds no logic to the pipeline. The schema test reads
+  `../docs/event.schema.json` directly instead of keeping a copy.
+- The decisions about the office are in `docs/OFFICE_3D.md` and `docs/SPEC.md` ("Direction");
+  this file keeps the practical notes for working on the app.
+- README screenshots live in `docs/images/` at the repo root: regenerate with `npm run shot`,
+  then copy from `office/shots/` (git-ignored).
 
 ## The flow (screens)
 
@@ -117,8 +117,8 @@ Versions are pinned exactly in `package.json`. Post-processing on "high" only:
 - **Name tags on the desks** stay even after the characters arrive. They show whose desk it is
   while its owner is walking around.
 - **"Livrate" before this job** is a mock value (3) until the server keeps the history.
-- **Mock types for `setup.json` are provisional.** The backend shape may still change on
-  `m5-captions`.
+- **Mock types for `setup.json` are provisional.** The shape of `setup.json` may still
+  change in the backend.
 
 ## Open decisions
 

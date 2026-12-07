@@ -23,7 +23,7 @@ Milestone numbers stay stable (branches and `/milestone <n>` use them); the orde
 | 6 | Vision | 2 |
 | 17 | Sponsor report: logo in frame | 6, 16 |
 | 7 | Server + approvals + replay | 3 |
-| 8 | The 3D office | 7 (merge with `app-ui`) |
+| 8 | The 3D office | 7 (the demo mode needs nothing) |
 | 18 | Local app: the five screens | 7, 12 |
 | 19 | Import from cards, links, services | 18 (12 in the terminal) |
 | 20 | Posting calendar | 3 (copywriter), 14 |
@@ -36,7 +36,7 @@ Milestone numbers stay stable (branches and `/milestone <n>` use them); the orde
 
 - 22 needs only sync and the server, so it can move earlier if a live show needs it before music mode.
 - 20 gets learned hours only after 9; before that it uses default hours.
-- **Merge with `app-ui`**: `office/` and the app screens are on the `app-ui` branch (not on origin yet when this was written). Its `office/DOCS_NOTES_FOR_MAC.md` (11 agents → 8 characters, desks in the order of the flow) is to be applied to `docs/SPEC.md` and `docs/OFFICE_3D.md` at the merge, together with the "Planned" section of `OFFICE_3D.md`.
+- The office (`office/`) was started in parallel on the `app-ui` branch and merged into `main` on 2026-12-07; its decisions (11 agents → 8 characters, desks in the order of the flow, the diorama style) are in `docs/OFFICE_3D.md`.
 
 ## Milestone 0 — Skeleton (½–1 day)
 - [x] `backend/` with `uv`, the `studio` package, CLI `studio --help`
@@ -111,8 +111,8 @@ Specification: `docs/VISION.md`. Extras `vision` / `vision-mac`.
 
 ## Milestone 8 — The 3D office (1–2 wks)
 Specification: `docs/OFFICE_3D.md`.
-- [ ] the scene, the characters from primitives, labels, demo mode
-- [ ] animations from events, queue per character
+- [ ] the scene, the characters from primitives, labels, demo mode — the diorama scene, the 8 desks along the flow, the live screens, the labels, the quality switch and the demo replay done (`office/`, demo mode only); open: only Ioana has a character yet (back or profile view to decide), then the other seven
+- [ ] animations from events, queue per character — the queue per character, breathing and typing done; open: the walks along the road, handoffs, approvals at „Biroul tău”, `job_done`
 - [ ] „Biroul tău” ("Your Desk"): the setup, mapping and shorts approval cards
 - [ ] `producer` preview mode: `shorts/previews/` before approval
 - [ ] report panel (warnings, confidence)
@@ -179,7 +179,7 @@ Specification: `docs/SPONSOR_REPORT.md` (part 2). Needs milestone 6.
 **Done when:** on footage with a visible banner, the time on screen is within a few seconds of my count.
 
 ## Milestone 18 — Local app: the five screens (1–2 wks)
-Specification: `docs/SPEC.md` ("Direction: a local app for anyone"). Starts from what `app-ui` has.
+Specification: `docs/SPEC.md` ("Direction: a local app for anyone"). Starts from the prototype in `office/`.
 - [ ] Episod nou → Import → Procesare → Aprobări → Rezultate, over the local server
 - [ ] Import writes `episodes/<ep>.toml` with the same code as `studio init`
 - [ ] the office as a view of the Processing screen

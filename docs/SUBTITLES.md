@@ -1,6 +1,6 @@
 # SUBTITLES — Romanian subtitles + presets
 
-Agent: `captioner` (**Sorina**). Runs after `diarizer`/`vision` (it needs the transcript and the speakers) and before `editor`. It writes only `captions.json` and the `.srt`; the `.ass` files are generated after shorts approval.
+Agent: `captioner` (**Ioana**, step „Subtitrări”). Runs after `diarizer`/`vision` (it needs the transcript and the speakers) and before `editor`. It writes only `captions.json` and the `.srt`; the `.ass` files are generated after shorts approval.
 
 ## Files
 | File | Contents |

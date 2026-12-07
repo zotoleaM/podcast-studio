@@ -1,6 +1,6 @@
 # VISION — faces, who is speaking visually, crop that follows the face, split screen, punch-in
 
-Agent: `vision` (**Cristi**). Runs after `diarizer`. Everything is optional: if the `vision` extra is not installed or no faces are visible, the pipeline continues on audio only (`docs/SETUP_DETECTION.md` §6).
+Agent: `vision` (**Radu**, step „Viziune”). Runs after `diarizer`. Everything is optional: if the `vision` extra is not installed or no faces are visible, the pipeline continues on audio only (`docs/SETUP_DETECTION.md` §6).
 
 ## 1. Face detection (`pipeline/vision/faces.py`)
 - Abstract `FaceBackend` backend with two implementations:

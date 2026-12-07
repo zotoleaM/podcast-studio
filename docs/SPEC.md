@@ -64,13 +64,15 @@ Detection and limits: `docs/SETUP_DETECTION.md`.
 | `reception` | **Ana** | Inventory, setup detection, CFR copies, sync | code (FFmpeg + scipy) |
 | `transcriber` | **Ioana** | Transcription with word-level timestamps | local model (Whisper) |
 | `diarizer` | **Radu** | Who is speaking: from microphones or diarization | code / local model (pyannote) |
-| `vision` | **Cristi** | Faces, lips, speaker→camera mapping, tracking, confidence | local model (Apple Vision / MediaPipe) |
-| `captioner` | **Sorina** | Romanian subtitles (`docs/SUBTITLES.md`) | code + optional LLM |
+| `vision` | **Radu** | Faces, lips, speaker→camera mapping, tracking, confidence | local model (Apple Vision / MediaPipe) |
+| `captioner` | **Ioana** | Romanian subtitles (`docs/SUBTITLES.md`) | code + optional LLM |
 | `editor` | **Victor** | Cuts, punch-in, markers, jump-cut, vertical projects, FCPXML | code |
 | `clipper` | **Elena** | Picks the moments for shorts, marks punchlines | LLM |
 | `producer` | **Andrei** | Renders the clips (formats, crop, split screen, subtitles, loudness) | code (FFmpeg) |
-| `copywriter` | **Bianca** | Titles/descriptions/hooks for shorts, 10 scored YouTube titles, chapters | LLM + checks in code |
+| `copywriter` | **Elena** | Titles/descriptions/hooks for shorts, 10 scored YouTube titles, chapters | LLM + checks in code |
 | `analyst` | **Dana** | Evaluation against my edit, rule tuning, statistics, archive (`docs/EVALUATION.md`) | code (+ LLM for summaries) |
+
+The pipeline has **11 agents**, and their ids in the events don't change (`docs/EVENTS.md`). The office shows them as **8 characters**: Ioana does `transcriber` then `captioner`, Radu `diarizer` then `vision`, Elena `clipper` then `copywriter`; the label over the head names the step (`docs/OFFICE_3D.md`).
 
 ## The flow of a job
 ```
