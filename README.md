@@ -4,7 +4,7 @@
 
 Podcast Studio turns the raw footage of a podcast into a first edit for Final Cut Pro: it syncs the cameras and the sound, works out who is speaking, cuts between the cameras, and writes subtitles, short vertical clips and texts. It adapts to however the episode was filmed (one camera or several, the sound from a camera or a microphone per speaker), it is tuned for Romanian, and it says plainly what it could not do. Each step of the work is an agent, and a 3D isometric office shows them at their desks while a job runs.
 
-![The 3D office: eight characters at desks laid out in the order of the pipeline](docs/images/office-full.png)
+![The 3D office replaying a demo job: the agents' steps, messages and progress, the approval at „Biroul tău”, the delivered count going up](docs/images/office-replay.gif)
 
 ## Status
 
@@ -37,7 +37,7 @@ episode folder ──▶ setup ─▶ ingest ─▶ transcribe ─▶ diarize �
 - **Steps.** Each step is a separate module that reads and writes files in `work/<job>/` (JSON validated with pydantic), so any step can be run again on its own.
 - **Orchestrator.** It runs the steps in order and skips the ones whose outputs are up to date. It turns off the steps the setup can't support, and a failure still produces a partial `report.md`.
 - **Events.** Every step reports through `events.emit(...)` (JSON Schema in [`docs/event.schema.json`](docs/event.schema.json)). The CLI prints them, `events.jsonl` keeps them, and the office replays them. No pipeline module knows about the UI.
-- **The app.** `office/` (React Three Fiber) shows the job as an office: 11 agents as 8 characters, approvals at „Biroul tău” ("Your Desk"). It works without the backend, from demo events; the CLI stays the main product.
+- **The app.** `office/` (React Three Fiber) shows the job as an office: 11 agents as 8 characters, approvals at „Biroul tău” ("Your Desk"). It works without the backend, from demo events. For now the CLI is the main way to run it; the office is becoming the app (import, approvals, results).
 
 Main decisions:
 - **Deterministic code where possible, an LLM only for judgement.** Sync, speaker detection, cuts and the FCPXML are tested code. An LLM picks the moments for shorts and writes texts, and it refers to sentences by number, never to times.
@@ -110,5 +110,7 @@ npm test               # vitest
 - **Not planned yet:** [FUTURE_IDEAS](docs/FUTURE_IDEAS.md)
 
 ---
+
+Built by [Mihai-Alexandru Zotolea](https://www.linkedin.com/in/mihai-zotolea/), CS student at UNSTPB (Bucharest).
 
 © 2026 Mihai-Alexandru Zotolea. All rights reserved.
