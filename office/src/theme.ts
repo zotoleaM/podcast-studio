@@ -54,21 +54,26 @@ export const theme = {
   windowSky: "#f6f1e4",
 } as const;
 
+export type HairStyle = "short" | "bob" | "bun" | "long" | "curly" | "side";
+
 export interface CharacterColors {
   /** The character's own colour: shirt, chair, mug, desk plate. */
   main: string;
   hair: string;
+  hairStyle: HairStyle;
+  skin: string;
+  pants: string;
 }
 
 export const CHARACTER_COLORS: Record<CharacterId, CharacterColors> = {
-  ana: { main: "#cf7a50", hair: "#7a4a2a" }, // terracotta
-  ioana: { main: "#8fae86", hair: "#2e2018" }, // sage
-  radu: { main: "#dfb052", hair: "#1f1a17" }, // mustard
-  victor: { main: "#5a8cc4", hair: "#2a2a2a" }, // dusty blue
-  elena: { main: "#d38c8c", hair: "#3a2416" }, // dusty rose
-  andrei: { main: "#8f86b3", hair: "#151515" }, // lavender
-  matei: { main: "#4f6c80", hair: "#3b2a20" }, // slate
-  dana: { main: "#9b6f8d", hair: "#4b2e1e" }, // plum
+  ana: { main: "#cf7a50", hair: "#7a4a2a", hairStyle: "bun", skin: "#f1c9a5", pants: "#5d5866" }, // terracotta
+  ioana: { main: "#8fae86", hair: "#2e2018", hairStyle: "long", skin: "#f3d1b3", pants: "#4f4a58" }, // sage
+  radu: { main: "#dfb052", hair: "#1f1a17", hairStyle: "curly", skin: "#d9a57f", pants: "#3f4a5e" }, // mustard
+  victor: { main: "#5a8cc4", hair: "#2a2a2a", hairStyle: "short", skin: "#eac09c", pants: "#5d5866" }, // dusty blue
+  elena: { main: "#d38c8c", hair: "#3a2416", hairStyle: "bob", skin: "#f3d1b3", pants: "#6d6775" }, // dusty rose
+  andrei: { main: "#8f86b3", hair: "#151515", hairStyle: "side", skin: "#c99572", pants: "#3f3d45" }, // lavender
+  matei: { main: "#4f6c80", hair: "#3b2a20", hairStyle: "short", skin: "#eec7a4", pants: "#34323a" }, // slate
+  dana: { main: "#9b6f8d", hair: "#4b2e1e", hairStyle: "long", skin: "#e2b590", pants: "#4f4a58" }, // plum
 };
 
 export type Quality = "low" | "high";
