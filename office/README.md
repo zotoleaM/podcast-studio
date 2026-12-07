@@ -4,6 +4,10 @@ The local app for Podcast Studio: the five screens of the flow and the isometric
 from `docs/OFFICE_3D.md`. For now it runs **without the backend**: events come from
 `public/demo-events.jsonl` and every other piece of data is mocked.
 
+![The office, quality Frumos](docs/images/office-full.png)
+
+![Ioana at work on the subtitles](docs/images/office-desk-working.png)
+
 ## Run
 
 ```bash
@@ -45,7 +49,8 @@ Versions are pinned exactly in `package.json`. Post-processing on "high" only:
   the backend work on the Mac (`m5-captions`) is not on GitHub yet.
 - `docs/` is read-only from here. The schema test reads `../docs/event.schema.json` directly
   instead of keeping a copy.
-- Notes and decisions about the app go in this file, not in `docs/`.
+- Notes and decisions about the app go in this file, not in `docs/`. What `docs/` should say
+  after the merge is listed in `DOCS_NOTES_FOR_MAC.md`.
 
 ## The flow (screens)
 
