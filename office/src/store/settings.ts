@@ -36,5 +36,12 @@ export const useSettings = create<Settings>((set) => ({
 /** URL-only flags for screenshots and debugging. */
 export const URL_FLAGS = (() => {
   const p = new URLSearchParams(window.location.search);
-  return { shot: p.get("shot") === "1", focus: p.get("focus"), aoDebug: p.get("ao") === "debug" };
+  return {
+    shot: p.get("shot") === "1",
+    focus: p.get("focus"),
+    aoDebug: p.get("ao") === "debug",
+    /** Character prototype: "back" (default) or "profile" (three-quarter, angled monitor). */
+    view: p.get("view") === "profile" ? ("profile" as const) : ("back" as const),
+    fps: p.get("fps") === "1",
+  };
 })();

@@ -37,11 +37,11 @@ export function Chair({ position, color }: { position: [number, number, number];
   );
 }
 
-function Monitor({ owner, position }: { owner: CharacterId; position: [number, number, number] }) {
+function Monitor({ owner, position, yaw = 0 }: { owner: CharacterId; position: [number, number, number]; yaw?: number }) {
   const m = MAT();
   const screen = useLiveScreen(owner);
   return (
-    <group position={position}>
+    <group position={position} rotation={[0, yaw, 0]}>
       <RBox size={[0.18, 0.02, 0.13]} radius={0.008} material={m.white} position={[0, 0.01, 0]} />
       <RBox size={[0.04, 0.16, 0.03]} radius={0.01} material={m.white} position={[0, 0.1, 0.03]} />
       <RBox size={[0.66, 0.42, 0.04]} radius={0.02} material={m.white} position={[0, 0.36, 0]} />
@@ -95,11 +95,13 @@ export interface DeskProps {
   /** "Biroul tău" has no monitor, just a tray for the folders. */
   empty?: boolean;
   plant?: boolean;
+  /** Turn the monitor on the desk (radians), e.g. towards the camera. */
+  monitorYaw?: number;
   topMaterial?: THREE.Material;
   children?: React.ReactNode;
 }
 
-export function Desk({ spot, owner, label, empty = false, plant = false, topMaterial, children }: DeskProps) {
+export function Desk({ spot, owner, label, empty = false, plant = false, monitorYaw = 0, topMaterial, children }: DeskProps) {
   const m = MAT();
   const [x, z] = spot.pos;
   const w = spot.kind === "glass" ? 1.9 : 1.6;
@@ -132,7 +134,7 @@ export function Desk({ spot, owner, label, empty = false, plant = false, topMate
       )}
       {!empty && owner && (
         <>
-          <Monitor owner={owner} position={[0, TOP_Y, 0.14]} />
+          <Monitor owner={owner} position={[0, TOP_Y, 0.14]} yaw={monitorYaw} />
           <RBox size={[0.44, 0.02, 0.14]} radius={0.008} material={m.white} position={[0, TOP_Y + 0.01, -0.16]} />
           <RBox size={[0.07, 0.025, 0.1]} radius={0.01} material={m.white} position={[0.33, TOP_Y + 0.012, -0.16]} />
           <Mug position={[-0.42, TOP_Y, -0.12]} color={color} />

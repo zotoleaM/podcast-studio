@@ -8,6 +8,8 @@ import { isRackActive, useOffice } from "../store/agents";
 import { URL_FLAGS, useSettings } from "../store/settings";
 import { QUALITY, theme, type QualityPreset } from "../theme";
 import { Bookcase, CoffeeCorner, EntranceCorner, FloorLamp, Pouf, Rug, WallDecor, Whiteboard } from "./Decor";
+import { Character } from "./Character";
+import { CharacterLabel } from "./CharacterLabel";
 import { Desk } from "./Desk";
 import { Plant } from "./Plants";
 import { ChartWall, DeliveredShelf, FlowRoad, GlassOffice, ServerRack } from "./Props";
@@ -192,6 +194,30 @@ function ReadySignal() {
   return null;
 }
 
+/**
+ * Character prototype on one desk (Ioana), in two variants to choose from:
+ * - "back": the desk as everywhere else; she sits with her back to the camera, the screen faces us.
+ * - "profile": the desk turned 135°, so she is seen from the side; the monitor is turned ~30°
+ *   towards the camera and her head follows it, so both her face (three-quarter) and the screen show.
+ */
+const PROTOTYPE: CharacterId = "ioana";
+const PROFILE = { rot: (3 * Math.PI) / 4, monitorYaw: 0.55, headYaw: -0.5 } as const;
+
+function PrototypeDesk() {
+  const base = DESKS[PROTOTYPE];
+  const profile = URL_FLAGS.view === "profile";
+  const spot = profile ? { ...base, rot: PROFILE.rot } : base;
+  const working = useOffice((s) => s.characters[PROTOTYPE].status === "working");
+  return (
+    <Desk spot={spot} owner={PROTOTYPE} plant monitorYaw={profile ? PROFILE.monitorYaw : 0}>
+      <group position={[0, 0, -0.88]}>
+        <Character id={PROTOTYPE} pose="sit" headYaw={profile ? PROFILE.headYaw : 0} typing={working} animate={!URL_FLAGS.shot} />
+        <CharacterLabel id={PROTOTYPE} height={1.75} />
+      </group>
+    </Desk>
+  );
+}
+
 function OfficeContents({ onOpenApprovals }: { onOpenApprovals?: () => void }) {
   const delivered = useOffice((s) => s.delivered);
   const pending = useOffice((s) => s.pendingApprovals.length);
@@ -206,9 +232,10 @@ function OfficeContents({ onOpenApprovals }: { onOpenApprovals?: () => void }) {
       <CoffeeCorner />
       <Whiteboard />
       <Rug at={[-8.0, 5.3]} size={[2.6, 2.2]} pattern="round" />
-      {CHARACTERS.map((id) => (
+      {CHARACTERS.filter((id) => id !== PROTOTYPE).map((id) => (
         <Desk key={id} spot={DESKS[id]} owner={id} label={PEOPLE[id].name} plant={DESK_PLANTS.includes(id)} />
       ))}
+      <PrototypeDesk />
       <YourDesk pending={pending} onOpen={onOpenApprovals} />
       <ServerRack active={rackActive} />
       <DeliveredShelf delivered={delivered} />
