@@ -1,84 +1,114 @@
 # Podcast Studio
 
-An agent-based editing studio for my Romanian-language podcasts, built for Final Cut Pro. It adapts to however the episode was recorded — one camera or several, audio from a camera or a separate mic per speaker — and reports clearly what it couldn't do.
+[![CI](https://github.com/zotoleaM/podcast-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zotoleaM/podcast-studio/actions/workflows/ci.yml)
 
-From raw footage it produces:
-- a Final Cut Pro library import (FCPXML) with a synced multicam clip, an auto-cut main edit based on who is speaking, a tight jump-cut version, review markers and chapters;
-- short clips (9:16, 4:5, 1:1) picked by an LLM and approved by me, with face-tracking crops, split screens, punch-ins and animated Romanian subtitles — rendered as MP4 and as editable FCP projects;
-- titles, descriptions, hooks and scored YouTube title options;
+Podcast Studio turns the raw footage of a podcast into a first edit for Final Cut Pro: it syncs the cameras and the sound, works out who is speaking, cuts between the cameras, and writes subtitles, short vertical clips and texts. It adapts to however the episode was filmed (one camera or several, the sound from a camera or a microphone per speaker), it is tuned for Romanian, and it says plainly what it could not do. Each step of the work is an agent, and a 3D isometric office shows them at their desks while a job runs.
 
-and shows the whole process as a 3D isometric office where each agent works at its own desk. It also measures itself against my final edits and tunes its rules to my style.
+![The 3D office: eight characters at desks laid out in the order of the pipeline](docs/images/office-full.png)
 
-Podcasts are the core. The planned extensions take the same pipeline to concerts, festivals, live sessions and DJ sets, to artists and their social media teams, and to sponsor reports, and wrap it in a local app anyone can install — see [SPEC](docs/SPEC.md) and the order of work in [ROADMAP](docs/ROADMAP.md).
+## Status
 
-> Status: in development — see [docs/ROADMAP.md](docs/ROADMAP.md). Setup detection and sync (milestone 1) work on the synthetic test matrix and still have to be checked on a real episode. Milestone 2 has started: speaker detection from microphones, transcription with WhisperX and the cuts exist; diarization of a shared sound waits for a Hugging Face token, and the FCPXML doesn't exist yet. The later steps are placeholders, so no real editing happens yet.
+A work in progress. The core pipeline runs on real episodes up to the cuts and the subtitles; the Final Cut export and the shorts don't exist yet.
 
-## What works today
-```bash
-cd backend && uv sync
-uv run studio --help
-uv run studio run <folder> --job test          # any folder, even an empty one
-uv run studio run <folder> --job test --yes    # answer questions automatically
-uv run studio step setup --job test --source <folder>
-uv run studio step ingest --job test           # the job remembers its folder
-uv run studio step transcribe --job test        # needs the ml extra: uv sync --extra ml
-uv run studio step diarize --job test
-uv run studio step captions --job test --subtitle-preset clean
-uv run studio subtitle-preview --job test --preset bold-pop --start 60 --format 9:16
-uv run pytest -q -m "not slow and not media"  # a few seconds, without FFmpeg
-uv run pytest -q                               # the first run generates the synthetic matrix (about 90 s)
-uv run pytest -q -m slow                       # the real WhisperX on a fragment of an episode
+**Works now**
+- **Setup detection and sync on real footage**: every file is probed, split recordings are grouped, phone clips with a variable frame rate get constant-rate copies, the cameras are synced by timecode or by sound (with drift measured), and the best-sounding camera is chosen as the reference audio. Tested on three real episodes (2–3 cameras, 4K, split files) and on a synthetic matrix of setups.
+- **Who is speaking**, from separate microphones, filtering the voice that leaks from one microphone into another.
+- **Transcription** with WhisperX (`large-v3`, int8 on CPU, word times from a Romanian alignment model), cached by the content of the audio.
+- **The cuts**: a camera per moment from who is speaking, plus a tight (jump-cut) version and review markers.
+- **Subtitles**: Romanian diacritics, a glossary per episode, fillers removed, cards split by presets, animated ASS subtitles (pop, fade, karaoke, word by word) and a preview command that burns a preset into a few seconds of the episode.
+- **The 3D office in demo mode**: the scene, the eight desks along the flow, live screens, labels and a replay of a demo job (one character modelled so far).
+
+**In progress**
+- The FCPXML export for Final Cut Pro (multicam, the main and the tight projects), which waits for reference files exported from Final Cut.
+- Speaker diarization of a shared sound with pyannote (the adapter exists; not yet run on a real episode).
+- Shorts: the clipper's rules exist without the LLM, `llm.py` is tested with a fake client, the renderer is specified in [PRODUCER](docs/PRODUCER.md).
+
+**Planned**: vision (faces, a crop that follows the speaker), the server and the approvals in the app, then extensions to concerts and live music, artist presets, an export per platform and a posting calendar. The order of work is in [ROADMAP](docs/ROADMAP.md); ideas not planned yet are in [FUTURE_IDEAS](docs/FUTURE_IDEAS.md).
+
+## Architecture
+
 ```
-- When the selected tests include media ones, the run stops before the first test if `ffmpeg`/`ffprobe` are missing or the FFmpeg build has no `drawtext` or `ass` filter, and says how to install the right build.
-- `samples` and `work` can be links to an external disk. If the disk isn't connected, or is unplugged during a job, the command stops with a message saying what is missing. Hidden files such as `.DS_Store` are ignored, and they don't invalidate the cache.
-- `setup` probes every media file and works out the sources (split files included), the audio × video mode, the capabilities and the limits: `inventory.json`, `setup.json`. What it can't tell, it asks; `episodes/<ep>.toml` (see `config/episode.example.toml`) can answer in advance, and wins over an `episode.toml` in the episode's folder.
-- With several cameras and no separate microphones, `setup` listens to each camera and picks the best sound for the whole episode, by signal/noise, clipping, balance between speakers and coverage. The scores and the reason are in `setup.json` and `report.md`; close scores become a question, and `reference_audio` in `episode.toml` overrides the choice.
-- `ingest` makes CFR copies of VFR clips, writes the reference audio and syncs each clip by timecode, sound or manual offset, measuring drift and coverage gaps: `media/`, `audio.wav`, `sync.json`.
-- `transcribe` runs WhisperX on the reference audio (`large-v3`, int8 on CPU, with word times from the Romanian alignment model): `transcript.json`. On an M1 it takes about as long as the episode. The result is cached by the content of `audio.wav`, so rerunning `ingest` doesn't redo it; a new glossary or model does. Without the `ml` extra it writes an empty transcript and says why. `paths.models_dir` in `config/studio.toml` keeps the downloaded models (about 4 GB) on an external disk.
-- `diarize` finds out who speaks from separate microphones, filtering the voice that leaks between them: `speakers.json`, `confidence.json`, `setup_refined.json`. A shared sound is diarized with pyannote through WhisperX, which needs `HF_TOKEN` in `.env` and the model's terms accepted on huggingface.co; without them, the report says so and there are no turns. A step whose model becomes available runs again on its own.
-- `captions` turns `transcript.json` + `speakers.json` into `captions.json` and `out/captions.srt`: diacritics, glossary from `episodes/<ep>.toml`, fillers, cards by the subtitle preset (`presets/subtitles/`; `--subtitle-preset` wins over `subtitle_preset` in the episode, which wins over `studio.toml`). A new preset, glossary or subtitle setting makes the captions again on the next run. `pipeline/ass.py` already makes the animated `.ass` of a short; `producer` doesn't exist yet, but `studio subtitle-preview` burns a preset into a few seconds of the episode (one camera, cropped in the middle, `audio.wav`) into `work/<job>/previews/subtitles/`, with the fonts from `assets/fonts/` (Inter, Montserrat) and a warning if libass had to use a system font.
-- `llm.py` is the only code that talks to Anthropic: one request, an answer validated against a pydantic model, one retry with the reason when it isn't valid, and short messages for a refusal, a cut-off answer, a missing key or no network. Nothing calls it yet; the clipper and the copywriter will. The key goes in `.env` as `ANTHROPIC_API_KEY`.
-- `editor_main` turns the turns into cuts for the cameras that have image, following the rules in [EDIT_RULES](docs/EDIT_RULES.md): `cuts.json`. From the transcript it also makes the tight project, without the long pauses (`tight.json`), and the „verifică” / „filler” / „pauză” markers (`markers.json`). Nothing reads them yet, because the FCPXML doesn't exist.
-- Each job also writes `events.jsonl`, `out/report.md`, plus `dummy/<step>.json` placeholders for the steps not built yet. If a step fails, the report is still written, saying what worked and where it stopped.
-- Vision is skipped, with a log event explaining why.
-- One placeholder step asks a real question in the terminal. Without a terminal and without `--yes`, the job stops with a clear message instead of deciding for you.
-- Finished steps are skipped on a rerun (`--force` runs them again), and a saved answer isn't asked twice.
-- A job stays bound to its folder: to run on another folder, use another `--job` or delete `work/<job>/`.
-- A step that reads only `work/` (`transcribe`) also runs on a computer where the footage isn't: copy `work/<job>/` there without `cache/`, run `studio step transcribe --job <job>`, and bring back `cache/transcribe/`. On the first computer the same step then finds the result in the cache. Episode settings needed there (the glossary) belong in `episodes/<ep>.toml`, which travels with the repo.
-
-## Quick start
-Ubuntu:
-```bash
-sudo apt update && sudo apt install -y ffmpeg
-curl -LsSf https://astral.sh/uv/install.sh | sh
-source "$HOME/.local/bin/env"
-uv python install 3.11
-cp .env.example .env                       # ANTHROPIC_API_KEY, HF_TOKEN
-cp config/studio.example.toml config/studio.toml
-cd backend && uv sync --extra ml --extra vision
-uv run studio run ../samples/ep01 --job ep01
+episode folder ──▶ setup ─▶ ingest ─▶ transcribe ─▶ diarize ─▶ vision ─▶ captions ─▶ editor
+                  (detect)  (sync)    (WhisperX)    (who      (faces)   (subtitles)  (cuts)
+                                                    speaks)
+          ─▶ clipper ─▶ producer (previews) ─▶ [approval] ─▶ producer ∥ copywriter ─▶ editor (FCPXML) ─▶ report
 ```
 
-Mac (`ffmpeg-full` because it has the `ass`, `subtitles` and `drawtext` filters; `brew link` makes it the `ffmpeg` in the PATH):
+- **Steps.** Each step is a separate module that reads and writes files in `work/<job>/` (JSON validated with pydantic), so any step can be run again on its own.
+- **Orchestrator.** It runs the steps in order and skips the ones whose outputs are up to date. It turns off the steps the setup can't support, and a failure still produces a partial `report.md`.
+- **Events.** Every step reports through `events.emit(...)` (JSON Schema in [`docs/event.schema.json`](docs/event.schema.json)). The CLI prints them, `events.jsonl` keeps them, and the office replays them. No pipeline module knows about the UI.
+- **The app.** `office/` (React Three Fiber) shows the job as an office: 11 agents as 8 characters, approvals at „Biroul tău” ("Your Desk"). It works without the backend, from demo events; the CLI stays the main product.
+
+Main decisions:
+- **Deterministic code where possible, an LLM only for judgement.** Sync, speaker detection, cuts and the FCPXML are tested code. An LLM picks the moments for shorts and writes texts, and it refers to sentences by number, never to times.
+- **Rational times.** Every time that reaches Final Cut is a `fractions.Fraction` aligned to a frame, never a float.
+- **Any filming setup.** Nothing assumes a camera count or a sound source. When something can't be done, the job continues with what it can, and the limit goes into `report.md` as a warning.
+- **Everything local.** Models run on the CPU (int8) or Apple backends, without CUDA. The footage never leaves the computer; only text goes to the LLM.
+
+## Stack
+
+- **Backend:** Python 3.11 with `uv`, FFmpeg (with libass), numpy, scipy, pydantic v2, typer, lxml, the Anthropic SDK. Optional extras: `ml` (WhisperX, pyannote), `vision` (MediaPipe, OpenCV), `vision-mac` (Apple Vision).
+- **Office:** Vite, React 19, TypeScript, `@react-three/fiber`, `@react-three/drei`, `zustand`, vitest.
+- **Tests:** about 1,500 pytest tests: logic tests, plus media tests on a synthetic matrix of setups generated with FFmpeg and a few tests with the real models (marked `slow`). The office has 39 vitest tests, including a check of the demo events against the schema.
+- **CI** (GitHub Actions, [`ci.yml`](.github/workflows/ci.yml)):
+  - on every push: `ruff check`, `ruff format --check` and the fast tests;
+  - on `main` (or by hand): the media tests, with FFmpeg.
+  - The office tests and build run locally for now.
+
+## Running it
+
+**macOS** (`ffmpeg-full` has the `ass`, `subtitles` and `drawtext` filters):
 ```bash
-brew uninstall ffmpeg                      # only if it is installed
 brew install uv ffmpeg-full
-brew link --force --overwrite ffmpeg-full
+brew link --force --overwrite ffmpeg-full     # if Homebrew's plain ffmpeg was installed, uninstall it first
 uv python install 3.11
-cp .env.example .env                       # ANTHROPIC_API_KEY, HF_TOKEN
+cp .env.example .env                          # ANTHROPIC_API_KEY, HF_TOKEN (both optional)
 cp config/studio.example.toml config/studio.toml
 cd backend && uv sync --extra ml --extra vision-mac
-uv run studio run ../samples/ep01 --job ep01
 ```
 
-## CI
-GitHub Actions (`.github/workflows/ci.yml`) runs on Ubuntu with `uv` and Python 3.11, without the `ml` and `vision` extras:
-- `fast`, on every branch: `ruff check`, `ruff format --check` and `pytest -m "not slow and not media"`, without FFmpeg.
-- `media`, only on a push to `main` or when started by hand (`workflow_dispatch`): `pytest -m media`, with FFmpeg from apt.
+**Ubuntu**:
+```bash
+sudo apt update && sudo apt install -y ffmpeg
+curl -LsSf https://astral.sh/uv/install.sh | sh && source "$HOME/.local/bin/env"
+uv python install 3.11
+cp .env.example .env
+cp config/studio.example.toml config/studio.toml
+cd backend && uv sync --extra ml --extra vision
+```
 
-## Docs
-Core: [SPEC](docs/SPEC.md) · [SETUP_DETECTION](docs/SETUP_DETECTION.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [EVENTS](docs/EVENTS.md) · [EDIT_RULES](docs/EDIT_RULES.md) · [FCPXML](docs/FCPXML.md) · [VISION](docs/VISION.md) · [SUBTITLES](docs/SUBTITLES.md) · [PRODUCER](docs/PRODUCER.md) · [OFFICE_3D](docs/OFFICE_3D.md) · [EVALUATION](docs/EVALUATION.md) · [PERFORMANCE](docs/PERFORMANCE.md) · [ROADMAP](docs/ROADMAP.md)
+`uv sync` without extras is enough for everything except transcription, diarization and vision.
 
-Planned extensions: [MUSIC_LIVE](docs/MUSIC_LIVE.md) · [ARTIST_PRESETS](docs/ARTIST_PRESETS.md) · [PLATFORM_EXPORT](docs/PLATFORM_EXPORT.md) · [CALENDAR](docs/CALENDAR.md) · [SPONSOR_REPORT](docs/SPONSOR_REPORT.md) · [IMPORT](docs/IMPORT.md)
+**The CLI** (from `backend/`):
+```bash
+uv run studio run <episode-folder> --job ep01          # the whole pipeline; --yes answers the questions
+uv run studio step setup --job ep01 --source <episode-folder>   # one step
+uv run studio step captions --job ep01 --subtitle-preset bold-pop
+uv run studio subtitle-preview --job ep01 --preset karaoke --start 60 --format 9:16
+uv run pytest -q -m "not slow and not media"           # fast tests, a few seconds
+uv run pytest -q -m "not slow"                         # + media tests (generates the synthetic matrix first)
+```
+Everything about an episode is optional and detected. `episodes/<ep>.toml` can name the speakers, give a glossary or correct the detection (see [`config/episode.example.toml`](config/episode.example.toml)). A job writes its files to `work/<job>/` and its report to `work/<job>/out/report.md`.
 
-Not planned yet: [FUTURE_IDEAS](docs/FUTURE_IDEAS.md)
+**The office in demo mode** (Node 20.19+ or 22.12+):
+```bash
+cd office
+npm install
+npm run dev            # http://localhost:5173
+npm test               # vitest
+```
+`?quality=low` turns off the shadows and post-processing on slower machines. More options are in [`office/README.md`](office/README.md).
+
+![Ioana at work on the subtitles, with her message bubble and progress bar](docs/images/office-desk-working.png)
+
+## Documentation
+
+- **What and how:** [SPEC](docs/SPEC.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [ROADMAP](docs/ROADMAP.md)
+- **The pipeline:** [SETUP_DETECTION](docs/SETUP_DETECTION.md) · [EVENTS](docs/EVENTS.md) · [EDIT_RULES](docs/EDIT_RULES.md) · [FCPXML](docs/FCPXML.md) · [VISION](docs/VISION.md) · [SUBTITLES](docs/SUBTITLES.md) · [PRODUCER](docs/PRODUCER.md) · [PERFORMANCE](docs/PERFORMANCE.md)
+- **The office and evaluation:** [OFFICE_3D](docs/OFFICE_3D.md) · [EVALUATION](docs/EVALUATION.md)
+- **Planned extensions:** [MUSIC_LIVE](docs/MUSIC_LIVE.md) · [ARTIST_PRESETS](docs/ARTIST_PRESETS.md) · [PLATFORM_EXPORT](docs/PLATFORM_EXPORT.md) · [CALENDAR](docs/CALENDAR.md) · [SPONSOR_REPORT](docs/SPONSOR_REPORT.md) · [IMPORT](docs/IMPORT.md)
+- **Not planned yet:** [FUTURE_IDEAS](docs/FUTURE_IDEAS.md)
+
+---
+
+© 2026 Mihai-Alexandru Zotolea. All rights reserved.
