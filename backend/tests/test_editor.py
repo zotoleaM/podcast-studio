@@ -47,6 +47,13 @@ from studio.pipeline.editor import (
 )
 from studio.pipeline.ingest import IngestStep
 from studio.pipeline.setup import SetupStep, usable_cameras
+from studio.pipeline.timeline import (
+    check_angles,
+    check_spine,
+    media_resolver,
+    plan_angle,
+    plan_spine,
+)
 from studio.timeutil import is_frame_aligned, parse_time
 
 if str(FIXTURES_DIR) not in sys.path:
@@ -696,3 +703,36 @@ def test_the_tight_project_keeps_every_rule_on_the_matrix(
                 piece,
             )
         assert all(is_frame_aligned(m.start, fd) for m in markers.markers), name
+
+
+@pytest.mark.parametrize("name", ALL_SCENARIOS)
+def test_the_timeline_for_the_fcpxml_passes_its_checks_on_the_matrix(
+    name: str, edited: Callable[[str], Edited]
+) -> None:
+    """Angles from sync.json and spines from cuts.json/tight.json: on frames, contiguous, and
+    never on an angle where the planned files have no image."""
+    result = edited(name)
+    fd = result.cuts.frame_duration
+    inventory = Inventory.model_validate_json(
+        (result.work_dir / "inventory.json").read_text("utf-8")
+    )
+    clips = {info.path: info for info in inventory.clips}
+    resolve = media_resolver(str(result.scenario.episode), str(result.work_dir), result.sync)
+    angles = {
+        source.id: plan_angle(source, result.sync, clips, resolve, fd)
+        for source in usable_cameras(result.setup, result.sync)
+    }
+    assert check_angles(angles, fd) == [], name
+    for item in (item for items in angles.values() for item in items):
+        assert abs(item.sync_error) <= fd / 2, (name, item)
+        assert item.padded <= fd, (name, item)
+        assert item.media.startswith("/"), (name, item)
+    tight = TightFile.model_validate_json((result.work_dir / "tight.json").read_text("utf-8"))
+    for cuts, duration in [
+        (result.cuts.cuts, result.cuts.duration),
+        (tight.cuts, tight.duration),
+    ]:
+        spine = plan_spine(cuts, fd)
+        end = spine[-1].end if spine else Fraction(0)
+        assert duration - fd < end <= duration, name
+        assert check_spine(spine, angles, fd, end) == [], name
